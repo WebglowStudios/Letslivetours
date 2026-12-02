@@ -13,6 +13,20 @@ interface GalleryImage {
   group?: string;
 }
 
+const DEFAULT_GROUP = "General";
+
+function normalizeGroup(group?: string): string {
+  const trimmed = (group || "").trim();
+  return trimmed || DEFAULT_GROUP;
+}
+
+function formatGroupLabel(group: string, hasMultipleGroups: boolean): string {
+  if (group === DEFAULT_GROUP) {
+    return hasMultipleGroups ? "More Moments" : "Featured Memories";
+  }
+  return group;
+}
+
 export default function GalleryPage() {
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,162 +54,251 @@ export default function GalleryPage() {
     fetchImages();
   }, []);
 
-  // Compute unique categories/groups from loaded images
-  const groups = Array.from(
-    new Set(images.map((img) => (img.group && img.group.trim()) || "General"))
-  ).sort();
+  // Named collections first alphabetically, fallback "General" last
+  const groups = Array.from(new Set(images.map((img) => normalizeGroup(img.group)))).sort((a, b) => {
+    if (a === DEFAULT_GROUP && b !== DEFAULT_GROUP) return 1;
+    if (b === DEFAULT_GROUP && a !== DEFAULT_GROUP) return -1;
+    return a.localeCompare(b);
+  });
 
-  const renderCard = (img: GalleryImage, index: number, groupList: GalleryImage[]) => (
+  const hasMultipleGroups = groups.length > 1;
+
+  const renderCollectionHeader = (eyebrow: string, title: string, rightContent: React.ReactNode) => (
     <div
-      key={img._id}
-      className="gallery-card group"
-      onClick={() => setCarouselState({ list: groupList, index })}
       style={{
-        position: "relative",
-        height: 290,
-        borderRadius: "var(--r-xl)",
-        overflow: "hidden",
-        cursor: "pointer",
-        background: "var(--iv2)",
-        boxShadow: "0 6px 24px rgba(0, 77, 94, 0.07)",
-        border: "1px solid rgba(0, 77, 94, 0.08)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: 12,
+        marginBottom: 24,
+        paddingBottom: 14,
+        borderBottom: "1.5px solid var(--line2)",
       }}
     >
-      {/* Photo */}
-      <img
-        src={img.url}
-        alt={img.caption || `${img.group || "Trip"} photo`}
-        style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          display: "block",
-          transition: "transform 0.65s cubic-bezier(0.16, 1, 0.3, 1)",
-        }}
-        className="group-hover:scale-105"
-        loading="lazy"
-      />
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: "50%",
+            background: "var(--iv2)",
+            color: "var(--gn)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+          }}
+        >
+          <span className="material-symbols-rounded" style={{ fontSize: 21 }}>
+            photo_library
+          </span>
+        </div>
+        <div>
+          <div
+            className="syne"
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: 2.5,
+              textTransform: "uppercase",
+              color: "var(--cu)",
+            }}
+          >
+            {eyebrow}
+          </div>
+          <h2
+            className="serif"
+            style={{
+              fontSize: "clamp(22px, 2.5vw, 28px)",
+              fontWeight: 700,
+              color: "var(--ink)",
+              margin: "2px 0 0",
+              lineHeight: 1.2,
+            }}
+          >
+            {title}
+          </h2>
+        </div>
+      </div>
+      {rightContent}
+    </div>
+  );
 
-      {/* Gradient Overlay */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(to top, rgba(0, 20, 28, 0.88) 0%, rgba(0, 20, 28, 0.22) 50%, transparent 80%)",
-          pointerEvents: "none",
-        }}
-      />
+  const renderPhotoCountBadge = (count: number) => (
+    <span
+      style={{
+        fontSize: 12,
+        fontWeight: 700,
+        fontFamily: "var(--font-jakarta), sans-serif",
+        color: "var(--gn)",
+        background: "rgba(0, 77, 94, 0.08)",
+        padding: "6px 14px",
+        borderRadius: 20,
+        letterSpacing: "0.02em",
+      }}
+    >
+      {count} {count === 1 ? "Photo" : "Photos"}
+    </span>
+  );
 
-      {/* Group Category Badge (Top-Left) */}
+  const renderCard = (img: GalleryImage, index: number, groupList: GalleryImage[]) => {
+    const groupKey = normalizeGroup(img.group);
+    const showGroupTag = hasMultipleGroups && selectedCategory === "ALL" && groupKey !== DEFAULT_GROUP;
+
+    return (
       <div
+        key={img._id}
+        className="gallery-card group"
+        onClick={() => setCarouselState({ list: groupList, index })}
         style={{
-          position: "absolute",
-          top: 14,
-          left: 14,
-          background: "rgba(0, 20, 28, 0.68)",
-          backdropFilter: "blur(6px)",
-          WebkitBackdropFilter: "blur(6px)",
-          border: "1px solid rgba(255, 255, 255, 0.22)",
-          borderRadius: 8,
-          padding: "5px 10px",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 5,
-          color: "#fff",
-          fontSize: 11,
-          fontWeight: 700,
-          fontFamily: "var(--font-jakarta), sans-serif",
-          letterSpacing: "0.02em",
-          pointerEvents: "none",
+          position: "relative",
+          height: 290,
+          borderRadius: "var(--r-xl)",
+          overflow: "hidden",
+          cursor: "pointer",
+          background: "var(--iv2)",
+          boxShadow: "0 10px 30px rgba(0, 77, 94, 0.08)",
+          border: "1px solid rgba(0, 77, 94, 0.08)",
+          transition: "transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease",
         }}
       >
-        <span className="material-symbols-rounded" style={{ fontSize: 13, color: "var(--cu)" }}>
-          folder
-        </span>
-        <span>{img.group || "General"}</span>
-      </div>
+        <img
+          src={img.url}
+          alt={img.caption || `${groupKey !== DEFAULT_GROUP ? groupKey : "LetsLive trip"} photo`}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            display: "block",
+            transition: "transform 0.65s cubic-bezier(0.16, 1, 0.3, 1)",
+          }}
+          className="group-hover:scale-105"
+          loading="lazy"
+        />
 
-      {/* Expand Icon on Hover (Top-Right) */}
-      <div
-        style={{
-          position: "absolute",
-          top: 14,
-          right: 14,
-          width: 36,
-          height: 36,
-          borderRadius: "50%",
-          background: "rgba(0, 20, 28, 0.65)",
-          backdropFilter: "blur(6px)",
-          WebkitBackdropFilter: "blur(6px)",
-          border: "1px solid rgba(255, 255, 255, 0.25)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#fff",
-          transition: "all 0.3s ease",
-        }}
-        className="opacity-0 group-hover:opacity-100 group-hover:scale-105"
-      >
-        <span className="material-symbols-rounded" style={{ fontSize: 20 }}>
-          zoom_in
-        </span>
-      </div>
-
-      {/* Bottom Caption */}
-      {img.caption && (
+        {/* Light bottom vignette — stronger only when caption exists or on hover */}
         <div
           style={{
             position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            padding: "16px 18px",
+            inset: 0,
+            background: img.caption
+              ? "linear-gradient(to top, rgba(0, 20, 28, 0.78) 0%, rgba(0, 20, 28, 0.16) 45%, transparent 75%)"
+              : "linear-gradient(to top, rgba(0, 20, 28, 0.36) 0%, transparent 45%)",
             pointerEvents: "none",
-            display: "flex",
-            alignItems: "flex-end",
+            transition: "opacity 0.3s ease",
           }}
-        >
+        />
+
+        {/* Named destination/tour pill only when distinct from default */}
+        {showGroupTag && (
           <div
             style={{
-              background: "rgba(0, 20, 28, 0.7)",
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-              border: "1px solid rgba(255, 255, 255, 0.16)",
-              borderRadius: 10,
-              padding: "6px 12px",
-              color: "#fff",
+              position: "absolute",
+              top: 14,
+              left: 14,
+              background: "rgba(0, 20, 28, 0.62)",
+              backdropFilter: "blur(6px)",
+              WebkitBackdropFilter: "blur(6px)",
+              border: "1px solid rgba(255, 255, 255, 0.2)",
+              borderRadius: 999,
+              padding: "5px 12px",
               display: "inline-flex",
               alignItems: "center",
-              gap: 6,
-              maxWidth: "100%",
-              boxShadow: "0 4px 14px rgba(0,0,0,0.25)",
+              gap: 5,
+              color: "#fff",
+              fontSize: 11,
+              fontWeight: 700,
+              fontFamily: "var(--font-jakarta), sans-serif",
+              letterSpacing: "0.02em",
+              pointerEvents: "none",
             }}
           >
-            <span
-              className="material-symbols-rounded"
-              style={{ fontSize: 16, color: "var(--cu)", flexShrink: 0 }}
-            >
-              location_on
-            </span>
-            <span
+            <span>{groupKey}</span>
+          </div>
+        )}
+
+        {/* Expand Icon on Hover (Top-Right) */}
+        <div
+          style={{
+            position: "absolute",
+            top: 14,
+            right: 14,
+            width: 38,
+            height: 38,
+            borderRadius: "50%",
+            background: "rgba(0, 20, 28, 0.62)",
+            backdropFilter: "blur(6px)",
+            WebkitBackdropFilter: "blur(6px)",
+            border: "1px solid rgba(255, 255, 255, 0.25)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#fff",
+            transition: "all 0.3s ease",
+          }}
+          className="opacity-0 group-hover:opacity-100 group-hover:scale-105"
+        >
+          <span className="material-symbols-rounded" style={{ fontSize: 20 }}>
+            zoom_in
+          </span>
+        </div>
+
+        {/* Bottom Caption */}
+        {img.caption && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              padding: "16px 18px",
+              pointerEvents: "none",
+              display: "flex",
+              alignItems: "flex-end",
+            }}
+          >
+            <div
               style={{
-                fontSize: 13,
-                fontWeight: 700,
-                fontFamily: "var(--font-jakarta), sans-serif",
-                letterSpacing: "0.01em",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
+                background: "rgba(0, 20, 28, 0.72)",
+                backdropFilter: "blur(8px)",
+                WebkitBackdropFilter: "blur(8px)",
+                border: "1px solid rgba(255, 255, 255, 0.16)",
+                borderRadius: 10,
+                padding: "6px 12px",
+                color: "#fff",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                maxWidth: "100%",
+                boxShadow: "0 4px 14px rgba(0,0,0,0.25)",
               }}
             >
-              {img.caption}
-            </span>
+              <span
+                className="material-symbols-rounded"
+                style={{ fontSize: 16, color: "var(--cu)", flexShrink: 0 }}
+              >
+                location_on
+              </span>
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  fontFamily: "var(--font-jakarta), sans-serif",
+                  letterSpacing: "0.01em",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {img.caption}
+              </span>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -206,7 +309,7 @@ export default function GalleryPage() {
         style={{
           minHeight: "100vh",
           background: "var(--iv)",
-          paddingTop: 130,
+          paddingTop: 124,
           paddingBottom: 100,
         }}
       >
@@ -219,11 +322,11 @@ export default function GalleryPage() {
             boxSizing: "border-box",
           }}
         >
-          {/* Header Section */}
+          {/* Hero Header */}
           <div
             style={{
               textAlign: "center",
-              marginBottom: 40,
+              marginBottom: hasMultipleGroups ? 36 : 44,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
@@ -274,12 +377,12 @@ export default function GalleryPage() {
                 textAlign: "center",
               }}
             >
-              Explore moments captured from our past trips, organized by experiences, and get inspired for your next adventure with LetsLive.
+              Explore real moments captured with our travellers across unforgettable journeys with LetsLive.
             </p>
           </div>
 
-          {/* Category Filter Pills Bar */}
-          {!loading && images.length > 0 && groups.length > 0 && (
+          {/* Category Filter Pills Bar — only shown when multiple collections exist */}
+          {!loading && images.length > 0 && hasMultipleGroups && (
             <div
               style={{
                 display: "flex",
@@ -314,7 +417,7 @@ export default function GalleryPage() {
                       : "0 2px 8px rgba(0, 77, 94, 0.04)",
                 }}
               >
-                <span>All Collections</span>
+                <span>All Moments</span>
                 <span
                   style={{
                     fontSize: 11,
@@ -331,10 +434,9 @@ export default function GalleryPage() {
               </button>
 
               {groups.map((grpName) => {
-                const count = images.filter(
-                  (i) => ((i.group && i.group.trim()) || "General") === grpName
-                ).length;
+                const count = images.filter((i) => normalizeGroup(i.group) === grpName).length;
                 const isSelected = selectedCategory === grpName;
+                const displayLabel = formatGroupLabel(grpName, hasMultipleGroups);
 
                 return (
                   <button
@@ -361,7 +463,7 @@ export default function GalleryPage() {
                         : "0 2px 8px rgba(0, 77, 94, 0.04)",
                     }}
                   >
-                    <span>{grpName}</span>
+                    <span>{displayLabel}</span>
                     <span
                       style={{
                         fontSize: 11,
@@ -441,93 +543,42 @@ export default function GalleryPage() {
                 Check back soon for new memories and photos from our latest group tours!
               </p>
             </div>
+          ) : !hasMultipleGroups ? (
+            /* Single unified grid without "General" labels or redundant folder banners */
+            <section>
+              {renderCollectionHeader(
+                "Curated Showcase",
+                formatGroupLabel(groups[0], false),
+                renderPhotoCountBadge(images.length)
+              )}
+
+              <div
+                className="gallery-grid"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+                  gap: 24,
+                }}
+              >
+                {images.map((img, idx) => renderCard(img, idx, images))}
+              </div>
+            </section>
           ) : selectedCategory === "ALL" ? (
-            /* Grouped / Clubbed display for All Categories */
+            /* Grouped collections when multiple groups exist */
             <div style={{ display: "flex", flexDirection: "column", gap: 56 }}>
               {groups.map((grpName) => {
-                const groupImages = images.filter(
-                  (img) => ((img.group && img.group.trim()) || "General") === grpName
-                );
+                const groupImages = images.filter((img) => normalizeGroup(img.group) === grpName);
                 if (groupImages.length === 0) return null;
+                const displayTitle = formatGroupLabel(grpName, true);
 
                 return (
                   <section key={grpName}>
-                    {/* Category Header */}
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        flexWrap: "wrap",
-                        gap: 12,
-                        marginBottom: 22,
-                        paddingBottom: 14,
-                        borderBottom: "1.5px solid var(--line2)",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                        <div
-                          style={{
-                            width: 40,
-                            height: 40,
-                            borderRadius: "50%",
-                            background: "var(--iv2)",
-                            color: "var(--gn)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <span className="material-symbols-rounded" style={{ fontSize: 22 }}>
-                            folder_open
-                          </span>
-                        </div>
-                        <div>
-                          <div
-                            className="syne"
-                            style={{
-                              fontSize: 10,
-                              fontWeight: 700,
-                              letterSpacing: 2.5,
-                              textTransform: "uppercase",
-                              color: "var(--cu)",
-                            }}
-                          >
-                            Category Collection
-                          </div>
-                          <h2
-                            className="serif"
-                            style={{
-                              fontSize: "clamp(22px, 2.5vw, 28px)",
-                              fontWeight: 700,
-                              color: "var(--ink)",
-                              margin: "2px 0 0",
-                              lineHeight: 1.2,
-                            }}
-                          >
-                            {grpName}
-                          </h2>
-                        </div>
-                      </div>
+                    {renderCollectionHeader(
+                      "Destination Collection",
+                      displayTitle,
+                      renderPhotoCountBadge(groupImages.length)
+                    )}
 
-                      <span
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 700,
-                          fontFamily: "var(--font-jakarta), sans-serif",
-                          color: "var(--gn)",
-                          background: "rgba(0, 77, 94, 0.08)",
-                          padding: "6px 14px",
-                          borderRadius: 20,
-                          letterSpacing: "0.02em",
-                        }}
-                      >
-                        {groupImages.length} {groupImages.length === 1 ? "Photo" : "Photos"}
-                      </span>
-                    </div>
-
-                    {/* Photos Grid */}
                     <div
                       className="gallery-grid"
                       style={{
@@ -546,69 +597,15 @@ export default function GalleryPage() {
             /* Filtered display for selected Category */
             (() => {
               const filteredImages = images.filter(
-                (img) => ((img.group && img.group.trim()) || "General") === selectedCategory
+                (img) => normalizeGroup(img.group) === selectedCategory
               );
+              const displayTitle = formatGroupLabel(selectedCategory, hasMultipleGroups);
 
               return (
                 <div>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      flexWrap: "wrap",
-                      gap: 12,
-                      marginBottom: 24,
-                      paddingBottom: 14,
-                      borderBottom: "1.5px solid var(--line2)",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <div
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: "50%",
-                          background: "var(--iv2)",
-                          color: "var(--gn)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span className="material-symbols-rounded" style={{ fontSize: 22 }}>
-                          folder_open
-                        </span>
-                      </div>
-                      <div>
-                        <div
-                          className="syne"
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            letterSpacing: 2.5,
-                            textTransform: "uppercase",
-                            color: "var(--cu)",
-                          }}
-                        >
-                          Category Collection
-                        </div>
-                        <h2
-                          className="serif"
-                          style={{
-                            fontSize: "clamp(22px, 2.5vw, 28px)",
-                            fontWeight: 700,
-                            color: "var(--ink)",
-                            margin: "2px 0 0",
-                            lineHeight: 1.2,
-                          }}
-                        >
-                          {selectedCategory}
-                        </h2>
-                      </div>
-                    </div>
-
+                  {renderCollectionHeader(
+                    "Destination Collection",
+                    displayTitle,
                     <button
                       type="button"
                       onClick={() => setSelectedCategory("ALL")}
@@ -627,12 +624,12 @@ export default function GalleryPage() {
                         gap: 6,
                       }}
                     >
-                      <span>Show All Categories</span>
+                      <span>Show All Collections</span>
                       <span className="material-symbols-rounded" style={{ fontSize: 16 }}>
                         arrow_forward
                       </span>
                     </button>
-                  </div>
+                  )}
 
                   <div
                     className="gallery-grid"
@@ -666,6 +663,10 @@ export default function GalleryPage() {
           to {
             transform: rotate(360deg);
           }
+        }
+        .gallery-card:hover {
+          transform: translateY(-4px);
+          box-shadow: 0 18px 40px rgba(0, 77, 94, 0.14) !important;
         }
         @media (max-width: 640px) {
           .gallery-grid {

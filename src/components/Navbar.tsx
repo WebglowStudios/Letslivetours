@@ -28,6 +28,7 @@ export default function Navbar() {
     "/packages/",    // package detail pages
     "/book",         // booking page
     "/articles",     // articles listing + article detail
+    "/gallery",      // trip gallery page
     "/itinerary/",   // custom itinerary detail
     "/dashboard",    // user dashboard pages
   ];
