@@ -665,17 +665,79 @@ export default function CustomItineraryPage() {
                     </span>
                   )}
                 </div>
-                {isBooked ? (
-                  <button disabled className="syne" style={{ display: "block", width: "100%", textAlign: "center", padding: 14, background: "var(--line2)", color: "var(--ink3)", borderRadius: 50, fontSize: 14, fontWeight: 700, border: "none", cursor: "not-allowed" }}>
-                    Your package is already booked
-                  </button>
+                {/* Sidebar Booked Group Progress (for shared custom links) */}
+                {pkg?.groupBookingSummary?.hasActiveBooking && (() => {
+                  const gbs = pkg.groupBookingSummary;
+                  return (
+                    <div style={{
+                      background: "rgba(0, 174, 204, 0.05)",
+                      border: "1px solid rgba(0, 174, 204, 0.22)",
+                      borderRadius: "var(--r)",
+                      padding: "12px 14px",
+                      marginBottom: 16,
+                    }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 8 }}>
+                        <span className="syne" style={{ fontSize: 10.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8, color: "var(--gn)" }}>
+                          Booking #{gbs.bookingCode}
+                        </span>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: "var(--gn)", background: "rgba(0,174,204,0.12)", padding: "2px 8px", borderRadius: 999 }}>
+                          {gbs.bookedCount}{gbs.expectedPax > gbs.bookedCount ? ` of ${gbs.expectedPax}` : ""} Booked
+                        </span>
+                      </div>
+
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 10 }}>
+                        {(gbs.travellers || []).map((t: any, idx: number) => (
+                          <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "var(--ink2)", background: "#fff", padding: "5px 9px", borderRadius: 6, border: "1px solid rgba(15,23,42,0.06)" }}>
+                            <span style={{ fontWeight: 600 }}>{idx + 1}. {t.name}</span>
+                            <span style={{ fontSize: 11, color: "var(--ink4)", fontWeight: 600 }}>
+                              {t.age !== undefined && t.age !== null ? `Age ${t.age}` : (t.type || "Adult")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div style={{ fontSize: 12, borderTop: "1px dashed rgba(0,174,204,0.25)", paddingTop: 8, display: "flex", flexDirection: "column", gap: 3 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink3)" }}>
+                          <span>Paid so far</span>
+                          <strong style={{ color: "#15803d" }}>-₹{(gbs.paidAmount || 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink)" }}>
+                          <span style={{ fontWeight: 700 }}>Remaining Balance</span>
+                          <strong style={{ color: gbs.remainingAmount > 0 ? "var(--cu-d)" : "#15803d" }}>
+                            ₹{(gbs.remainingAmount || 0).toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {isBooked || (pkg?.groupBookingSummary?.hasActiveBooking && pkg.groupBookingSummary.remainingAmount <= 0 && (pkg.priceUnit === "group" || pkg.priceUnit === "family")) ? (
+                  <>
+                    <button disabled className="syne" style={{ display: "block", width: "100%", textAlign: "center", padding: 14, background: "var(--line2)", color: "var(--ink3)", borderRadius: 50, fontSize: 14, fontWeight: 700, border: "none", cursor: "not-allowed" }}>
+                      {pkg?.groupBookingSummary?.remainingAmount <= 0 ? "Booking Confirmed & Fully Paid" : "Your package is already booked"}
+                    </button>
+                    {pkg?.groupBookingSummary?.hasActiveBooking && pkg.groupBookingSummary.remainingAmount <= 0 && (
+                      <p style={{ fontSize: 11, color: "#15803d", textAlign: "center", marginTop: 10, fontWeight: 600 }}>
+                        ✓ Full payment of ₹{(pkg.groupBookingSummary.totalAmount || 0).toLocaleString("en-IN")} received.
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <>
                     <Link href={`/book/${id}`} className="syne" style={{ display: "block", width: "100%", textAlign: "center", padding: 14, background: "var(--cu)", color: "#fff", borderRadius: 50, fontSize: 14, fontWeight: 700, textDecoration: "none" }}>
-                      Confirm This Itinerary
+                      {pkg?.groupBookingSummary?.hasActiveBooking
+                        ? (pkg.groupBookingSummary.remainingAmount > 0
+                            ? `Join Booking & Pay (₹${(pkg.groupBookingSummary.remainingAmount || 0).toLocaleString("en-IN")} left)`
+                            : `Join Group & Pay Per ${pkg.priceUnit === "couple" ? "Couple" : "Person"} (₹${effectivePrice.toLocaleString("en-IN")})`)
+                        : "Confirm This Itinerary"}
                     </Link>
                     <p style={{ fontSize: 11, color: "var(--ink4)", textAlign: "center", marginTop: 12 }}>
-                      Clicking confirm will start the booking process for this custom itinerary.
+                      {pkg?.groupBookingSummary?.hasActiveBooking
+                        ? (pkg.groupBookingSummary.remainingAmount > 0
+                            ? `₹${(pkg.groupBookingSummary.paidAmount || 0).toLocaleString("en-IN")} already paid by ${pkg.groupBookingSummary.bookedCount} ${pkg.groupBookingSummary.bookedCount === 1 ? "traveller" : "travellers"}. Your payment deducts from the balance.`
+                            : `${pkg.groupBookingSummary.bookedCount} ${pkg.groupBookingSummary.bookedCount === 1 ? "traveller has" : "travellers have"} booked so far. Adding yourself bills ₹${effectivePrice.toLocaleString("en-IN")} per ${pkg.priceUnit === "couple" ? "couple" : "person"} into Booking #${pkg.groupBookingSummary.bookingCode}.`)
+                        : "Clicking confirm will start the booking process for this custom itinerary."}
                     </p>
                   </>
                 )}

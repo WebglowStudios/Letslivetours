@@ -9,10 +9,31 @@ import Navbar from "@/components/Navbar";
 import PhoneInput from "@/components/ui/PhoneInput";
 import CountrySelect from "@/components/ui/CountrySelect";
 
+interface GroupBookingTraveller {
+  name: string;
+  age?: number;
+  type: "adult" | "child" | "infant";
+}
+
+interface GroupBookingSummary {
+  hasActiveBooking: boolean;
+  bookingId: string;
+  bookingCode: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  paymentStatus: string;
+  expectedPax: number;
+  billedPax?: number;
+  bookedCount: number;
+  travellers: GroupBookingTraveller[];
+}
+
 interface PackageData {
   _id: string;
   name: string;
   slug: string;
+  isCustom?: boolean;
   priceUnit?: string;
   extraPersonPrice?: number;
   adultCount?: number;
@@ -30,6 +51,7 @@ interface PackageData {
   description?: string;
   travelDates?: { startDate: string; endDate?: string };
   stays?: any[];
+  groupBookingSummary?: GroupBookingSummary | null;
   departures?: {
     _id: string;
     startDate: string;
@@ -48,6 +70,7 @@ interface PaymentConfig {
   balanceDueDays: number;
   depositAmount: number;
   keyId: string;
+  groupBookingSummary?: GroupBookingSummary | null;
 }
 
 export const calculateAgeFromDob = (dobStr?: string): number | undefined => {
@@ -107,8 +130,11 @@ function BookingContent() {
   const [travellers, setTravellers] = useState<TravellerEntry[]>([]);
   const [selectedHotelOptions, setSelectedHotelOptions] = useState<any[]>([]);
 
-  // payment option chosen by user (full or deposit) — only relevant when mode=partial
-  const [chosenPayment, setChosenPayment] = useState<"full" | "deposit">("full");
+  // payment option chosen by user (full, deposit, or custom)
+  const [chosenPayment, setChosenPayment] = useState<"full" | "deposit" | "custom">("full");
+  const [customSplitAmount, setCustomSplitAmount] = useState("");
+  const [joinedExistingBooking, setJoinedExistingBooking] = useState(false);
+  const [paidAmountJustPaid, setPaidAmountJustPaid] = useState<number>(0);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -119,7 +145,9 @@ function BookingContent() {
   const [couponError, setCouponError] = useState("");
   const [couponLoading, setCouponLoading] = useState(false);
 
-  // Primary Traveller Passport
+  // Primary Traveller DOB/Age & Passport
+  const [primaryDob, setPrimaryDob] = useState("");
+  const [primaryAge, setPrimaryAge] = useState("");
   const [primaryPassport, setPrimaryPassport] = useState("");
   const [primaryPassportExpiry, setPrimaryPassportExpiry] = useState("");
   const [primaryIssuingCountry, setPrimaryIssuingCountry] = useState("India");
@@ -149,11 +177,14 @@ function BookingContent() {
           setDepartureId(parsed.departureId || "");
           setSpecialRequests(parsed.specialRequests || "");
           setTravellers(parsed.travellers || []);
+          setPrimaryDob(parsed.primaryDob || "");
+          setPrimaryAge(parsed.primaryAge || "");
           setPrimaryPassport(parsed.primaryPassport || "");
           setPrimaryPassportExpiry(parsed.primaryPassportExpiry || "");
           setPrimaryIssuingCountry(parsed.primaryIssuingCountry || "India");
           setCouponInput(parsed.couponInput || "");
           setChosenPayment(parsed.chosenPayment || "full");
+          setCustomSplitAmount(parsed.customSplitAmount || "");
           if (parsed.selectedHotelOptions && Array.isArray(parsed.selectedHotelOptions)) {
             setSelectedHotelOptions(parsed.selectedHotelOptions);
           }
@@ -229,8 +260,17 @@ function BookingContent() {
           const cfgRes = await api.get(`/payments/config/${fetchedPkg._id}`);
           if (cfgRes.status === "success") {
             setPaymentConfig(cfgRes.data);
-            // default to full unless partial is required
-            setChosenPayment("full");
+            const activeSummary = cfgRes.data?.groupBookingSummary || fetchedPkg.groupBookingSummary;
+            if (fetchedPkg.isCustom && activeSummary?.hasActiveBooking && activeSummary.remainingAmount > 0) {
+              const rawDep = cfgRes.data.mode === "partial"
+                ? (cfgRes.data.depositType === "percent"
+                    ? Math.round((cfgRes.data.depositValue / 100) * (activeSummary.totalAmount || fetchedPkg.price))
+                    : cfgRes.data.depositValue)
+                : activeSummary.remainingAmount;
+              setChosenPayment(cfgRes.data.mode === "partial" && rawDep < activeSummary.remainingAmount ? "deposit" : "full");
+            } else {
+              setChosenPayment("full");
+            }
           }
         } else {
           setError("Package not found");
@@ -287,41 +327,139 @@ function BookingContent() {
     if (pkg.priceUnit === "group" || pkg.priceUnit === "family") {
       return hotelUpgradePerPax;
     }
+    if (pkg.priceUnit === "couple") {
+      return hotelUpgradePerPax * Math.max(1, Math.ceil((adultsCount + childrenCount) / 2));
+    }
     return hotelUpgradePerPax * (adultsCount + childrenCount);
   }, [pkg, hotelUpgradePerPax, adultsCount, childrenCount]);
 
   const priceBreakdown = useMemo(() => {
-    if (!pkg) return { adultTotal: 0, childTotal: 0, extraPaxTotal: 0, extraPaxCount: 0, includedPax: 0, hotelUpgradeTotal: 0, total: 0 };
+    if (!pkg) return { adultTotal: 0, childTotal: 0, couplesCount: 0, extraPaxTotal: 0, extraPaxCount: 0, includedPax: 0, hotelUpgradeTotal: 0, total: 0 };
     if (pkg.priceUnit === "group" || pkg.priceUnit === "family") {
       const includedPax = (pkg.adultCount || 0) + (pkg.childCount || 0) || 1;
       const totalPax = adultsCount + childrenCount;
       if (totalPax > includedPax && pkg.extraPersonPrice) {
         const extraPaxCount = totalPax - includedPax;
         const extraPaxTotal = extraPaxCount * pkg.extraPersonPrice;
-        return { adultTotal: basePrice, childTotal: 0, extraPaxTotal, extraPaxCount, includedPax, hotelUpgradeTotal, total: basePrice + extraPaxTotal + hotelUpgradeTotal };
+        return { adultTotal: basePrice, childTotal: 0, couplesCount: 0, extraPaxTotal, extraPaxCount, includedPax, hotelUpgradeTotal, total: basePrice + extraPaxTotal + hotelUpgradeTotal };
       }
-      return { adultTotal: basePrice, childTotal: 0, extraPaxTotal: 0, extraPaxCount: 0, includedPax, hotelUpgradeTotal, total: basePrice + hotelUpgradeTotal };
+      return { adultTotal: basePrice, childTotal: 0, couplesCount: 0, extraPaxTotal: 0, extraPaxCount: 0, includedPax, hotelUpgradeTotal, total: basePrice + hotelUpgradeTotal };
+    }
+    if (pkg.priceUnit === "couple") {
+      const couplesCount = Math.max(1, Math.ceil((adultsCount + childrenCount) / 2));
+      const adultTotal = basePrice * couplesCount;
+      return { adultTotal, childTotal: 0, couplesCount, extraPaxTotal: 0, extraPaxCount: 0, includedPax: 0, hotelUpgradeTotal, total: adultTotal + hotelUpgradeTotal };
     }
     const adultTotal = basePrice * adultsCount;
     const childTotal = basePrice * childrenCount;
-    return { adultTotal, childTotal, extraPaxTotal: 0, extraPaxCount: 0, includedPax: 0, hotelUpgradeTotal, total: adultTotal + childTotal + hotelUpgradeTotal };
+    return { adultTotal, childTotal, couplesCount: 0, extraPaxTotal: 0, extraPaxCount: 0, includedPax: 0, hotelUpgradeTotal, total: adultTotal + childTotal + hotelUpgradeTotal };
   }, [pkg, adultsCount, childrenCount, basePrice, hotelUpgradeTotal]);
+
+  const groupSummary = useMemo<GroupBookingSummary | null>(() => {
+    if (!pkg?.isCustom) return null;
+    return paymentConfig?.groupBookingSummary || pkg.groupBookingSummary || null;
+  }, [pkg, paymentConfig]);
+
+  const hasActiveGroupBooking = Boolean(pkg?.isCustom && groupSummary?.hasActiveBooking);
+
+  const joinAdditionalTotalDelta = useMemo(() => {
+    if (!hasActiveGroupBooking || !pkg || !groupSummary) return 0;
+    const joiningPax = adultsCount + childrenCount;
+    if (pkg.priceUnit === "group" || pkg.priceUnit === "family") {
+      const includedPax = Math.max((pkg.adultCount || 0) + (pkg.childCount || 0) || 1, groupSummary.expectedPax || 1);
+      const projected = groupSummary.bookedCount + joiningPax;
+      if (projected > includedPax && pkg.extraPersonPrice) {
+        return (projected - includedPax) * pkg.extraPersonPrice;
+      }
+      return 0;
+    }
+    if (pkg.priceUnit === "couple") {
+      const billedCouples = groupSummary.billedPax
+        ? Math.max(1, Math.ceil(groupSummary.billedPax / 2))
+        : (basePrice > 0 ? Math.max(1, Math.round(groupSummary.totalAmount / basePrice)) : 1);
+      const projectedCouples = Math.max(1, Math.ceil((groupSummary.bookedCount + joiningPax) / 2));
+      return projectedCouples > billedCouples ? (projectedCouples - billedCouples) * (basePrice + hotelUpgradePerPax) : 0;
+    }
+    // per-person package
+    const billedPax = groupSummary.billedPax
+      ? Math.max(1, groupSummary.billedPax)
+      : (basePrice > 0 ? Math.max(1, Math.round(groupSummary.totalAmount / basePrice)) : groupSummary.bookedCount);
+    const projectedPax = groupSummary.bookedCount + joiningPax;
+    return projectedPax > billedPax ? (projectedPax - billedPax) * (basePrice + hotelUpgradePerPax) : 0;
+  }, [hasActiveGroupBooking, pkg, groupSummary, adultsCount, childrenCount, basePrice, hotelUpgradePerPax]);
+
+  const effectiveGroupTotal = useMemo(() => {
+    if (!hasActiveGroupBooking || !groupSummary) return priceBreakdown.total;
+    return (groupSummary.totalAmount || 0) + joinAdditionalTotalDelta;
+  }, [hasActiveGroupBooking, groupSummary, joinAdditionalTotalDelta, priceBreakdown.total]);
+
+  const remainingGroupBalance = useMemo(() => {
+    if (!hasActiveGroupBooking || !groupSummary) return priceBreakdown.total;
+    return Math.max(0, effectiveGroupTotal - (groupSummary.paidAmount || 0));
+  }, [hasActiveGroupBooking, groupSummary, effectiveGroupTotal, priceBreakdown.total]);
+
+  const depositSharePerSlot = useMemo(() => {
+    if (!paymentConfig || paymentConfig.mode !== "partial") return 0;
+    const base = hasActiveGroupBooking ? effectiveGroupTotal : priceBreakdown.total;
+    return paymentConfig.depositType === "percent"
+      ? Math.round((paymentConfig.depositValue / 100) * base)
+      : paymentConfig.depositValue;
+  }, [paymentConfig, hasActiveGroupBooking, effectiveGroupTotal, priceBreakdown.total]);
+
+  const suggestedDepositForJoining = useMemo(() => {
+    if (!paymentConfig || paymentConfig.mode !== "partial") return 0;
+    const joiningPax = adultsCount + childrenCount;
+    if (!hasActiveGroupBooking) return depositSharePerSlot;
+    // Percentage deposits apply to the total (never multiplied per joining pax).
+    if (paymentConfig.depositType === "percent") {
+      if (joinAdditionalTotalDelta > 0) {
+        const addedShare = Math.round((paymentConfig.depositValue / 100) * joinAdditionalTotalDelta);
+        const priorRemaining = Math.max(0, (groupSummary?.totalAmount || 0) - (groupSummary?.paidAmount || 0));
+        return Math.min(addedShare + priorRemaining, remainingGroupBalance);
+      }
+      return Math.min(depositSharePerSlot, remainingGroupBalance);
+    }
+    // Fixed deposits scale with newly added units only when fixed deposit is a per-unit deposit on person/couple plans
+    if (pkg?.priceUnit === "person" && paymentConfig.depositValue <= basePrice) {
+      return Math.min(paymentConfig.depositValue * Math.max(1, joiningPax), remainingGroupBalance);
+    }
+    if (pkg?.priceUnit === "couple" && paymentConfig.depositValue <= basePrice) {
+      const joiningCouples = Math.max(1, Math.ceil(joiningPax / 2));
+      return Math.min(paymentConfig.depositValue * joiningCouples, remainingGroupBalance);
+    }
+    return Math.min(paymentConfig.depositValue, remainingGroupBalance);
+  }, [paymentConfig, adultsCount, childrenCount, hasActiveGroupBooking, depositSharePerSlot, remainingGroupBalance, joinAdditionalTotalDelta, groupSummary, pkg, basePrice]);
 
   // how much the user will actually pay right now
   const chargeNow = useMemo(() => {
+    if (hasActiveGroupBooking) {
+      if (chosenPayment === "custom") {
+        const parsed = Math.round(Number(customSplitAmount) || 0);
+        return Math.min(Math.max(0, parsed), remainingGroupBalance);
+      }
+      if (chosenPayment === "deposit" && paymentConfig?.mode === "partial") {
+        return Math.min(suggestedDepositForJoining, remainingGroupBalance);
+      }
+      return remainingGroupBalance;
+    }
+
     let finalTotal = priceBreakdown.total;
     if (appliedCoupon) {
       finalTotal -= appliedCoupon.discountAmount;
     }
-    
+
+    if (chosenPayment === "custom") {
+      const parsed = Math.round(Number(customSplitAmount) || 0);
+      return Math.min(Math.max(0, parsed), finalTotal);
+    }
     if (!paymentConfig || !pkg) return finalTotal;
     if (paymentConfig.mode === "full" || chosenPayment === "full") return finalTotal;
     // partial deposit — scale deposit to actual total
     if (paymentConfig.depositType === "percent") {
       return Math.round((paymentConfig.depositValue / 100) * finalTotal);
     }
-    return paymentConfig.depositValue;
-  }, [paymentConfig, chosenPayment, priceBreakdown.total, pkg, appliedCoupon]);
+    return Math.min(paymentConfig.depositValue, finalTotal);
+  }, [hasActiveGroupBooking, chosenPayment, customSplitAmount, remainingGroupBalance, suggestedDepositForJoining, paymentConfig, priceBreakdown.total, pkg, appliedCoupon]);
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -359,13 +497,13 @@ function BookingContent() {
     if (e) e.preventDefault();
     if (!pkg) return;
     
-    const isGuest = searchParams?.get("guest") === "true";
+    const isGuest = searchParams?.get("guest") === "true" || Boolean(searchParams?.get("enquiryId"));
     if (!user && !isGuest && !skipUserCheck) {
       // Save form state so it's not lost when they return
       const formState = {
         firstName, lastName, email, phone, panCard, travelDate, departureId,
-        specialRequests, travellers, primaryPassport, primaryPassportExpiry,
-        primaryIssuingCountry, couponInput, chosenPayment, selectedHotelOptions
+        specialRequests, travellers, primaryDob, primaryAge, primaryPassport, primaryPassportExpiry,
+        primaryIssuingCountry, couponInput, chosenPayment, customSplitAmount, selectedHotelOptions
       };
       sessionStorage.setItem("pendingBookingData", JSON.stringify(formState));
 
@@ -383,6 +521,22 @@ function BookingContent() {
     if (!travelDate) { setSubmitError("Please select a travel date."); return; }
 
     const totalPax = adultsCount + childrenCount + travellers.filter((t) => t.type === "infant").length;
+
+    if (pkg.isGroupTour && departureId && pkg.departures) {
+      const dep = pkg.departures.find((d) => String(d._id) === departureId);
+      if (dep) {
+        if ((dep as any).status === "sold-out" || (dep as any).status === "cancelled") {
+          setSubmitError("This departure is sold out or unavailable.");
+          return;
+        }
+        const slotsRequested = adultsCount + childrenCount;
+        if (dep.totalSlots > 0 && (dep.bookedSlots || 0) + slotsRequested > dep.totalSlots) {
+          const left = Math.max(0, dep.totalSlots - (dep.bookedSlots || 0));
+          setSubmitError(`Only ${left} slot${left === 1 ? "" : "s"} remaining on this group departure.`);
+          return;
+        }
+      }
+    }
 
     if (pkg.isInternational) {
       if (!panCard.trim()) {
@@ -403,6 +557,14 @@ function BookingContent() {
         return;
       }
     }
+    if (chargeNow <= 0) {
+      setSubmitError("Please enter a valid payment amount greater than ₹0.");
+      return;
+    }
+    if (hasActiveGroupBooking && chargeNow > remainingGroupBalance) {
+      setSubmitError(`Amount cannot exceed remaining balance of ${fmt(remainingGroupBalance)}.`);
+      return;
+    }
     // ────────────────────────────────────────────────────────────────────────
 
     setSubmitError("");
@@ -421,7 +583,8 @@ function BookingContent() {
         travellersDetails: [
           {
             name: `${firstName} ${lastName}`.trim(),
-            age: undefined,
+            dob: primaryDob || undefined,
+            age: primaryAge ? parseInt(primaryAge) : undefined,
             phone,
             type: "adult",
             passportNumber: pkg.isInternational ? primaryPassport : undefined,
@@ -439,7 +602,15 @@ function BookingContent() {
             issuingCountry: t.issuingCountry,
           }))
         ],
-        primaryTraveller: { firstName, lastName, email, phone, panCard: panCard || undefined },
+        primaryTraveller: {
+          firstName,
+          lastName,
+          email,
+          phone,
+          dob: primaryDob || undefined,
+          age: primaryAge ? parseInt(primaryAge) : undefined,
+          panCard: panCard || undefined,
+        },
         specialRequests,
         contactPhone: phone,
         contactEmail: email,
@@ -456,16 +627,21 @@ function BookingContent() {
       }
 
       const createdBooking = bookingRes.data;
-      const paymentType = (paymentConfig?.mode === "partial" && chosenPayment === "deposit") ? "deposit" : "full";
+      const isJoining = Boolean(bookingRes.joinedExisting && bookingRes.joinToken);
+      const joinToken = bookingRes.joinToken as string | undefined;
+      const paymentType = (paymentConfig?.mode === "partial" && chosenPayment === "deposit") ? "deposit" : (hasActiveGroupBooking ? "balance" : "full");
+      const shouldSendCustomAmount = isJoining || chosenPayment === "custom" || (hasActiveGroupBooking && chargeNow !== remainingGroupBalance);
 
       // Step 2: Create Razorpay order
       const orderRes = await api.post("/payments/create-order", {
         bookingId: createdBooking._id,
         paymentType,
+        ...(shouldSendCustomAmount ? { customAmount: chargeNow } : {}),
+        ...(joinToken ? { joinToken } : {}),
       });
 
       if (orderRes.status !== "success" || !orderRes.data) {
-        setSubmitError("Could not initiate payment. Please try again.");
+        setSubmitError(orderRes.message || "Could not initiate payment. Please try again.");
         setSubmitting(false);
         return;
       }
@@ -492,8 +668,11 @@ function BookingContent() {
               bookingId: createdBooking._id,
               paymentType,
               amount: chargeNow,
+              ...(joinToken ? { joinToken } : {}),
             });
-            setBookingId(internalBookingId || createdBooking._id);
+            setJoinedExistingBooking(isJoining);
+            setPaidAmountJustPaid(chargeNow);
+            setBookingId(internalBookingId || createdBooking.bookingId || createdBooking._id);
             setSuccess(true);
           } catch {
             setSubmitError("Payment received but verification failed. Contact support with your payment ID: " + response.razorpay_payment_id);
@@ -514,7 +693,7 @@ function BookingContent() {
     }
   };
 
-  if (loading || authLoading || (!user && searchParams?.get("guest") !== "true")) return (
+  if (loading || authLoading || (!user && searchParams?.get("guest") !== "true" && !searchParams?.get("enquiryId"))) return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--iv)" }}>
       <span className="material-symbols-rounded" style={{ fontSize: 36, color: "var(--gn2)", animation: "spin 1s linear infinite" }}>progress_activity</span>
       <style jsx>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
@@ -536,17 +715,64 @@ function BookingContent() {
           <span className="material-symbols-rounded" style={{ fontSize: 36, color: "#4AC28A" }}>check_circle</span>
         </div>
         <h2 className="serif" style={{ fontSize: 26, fontWeight: 700, color: "var(--ink)", marginBottom: 10 }}>
-          {paymentConfig?.mode === "partial" && chosenPayment === "deposit" ? "Booking Confirmed — Deposit Paid!" : "Booking Confirmed!"}
+          {joinedExistingBooking
+            ? "Added to Group Booking!"
+            : (paymentConfig?.mode === "partial" && chosenPayment === "deposit" ? "Booking Confirmed — Deposit Paid!" : "Booking Confirmed!")}
         </h2>
         <p style={{ fontSize: 14, color: "var(--ink3)", lineHeight: 1.7, marginBottom: 6 }}>Booking ID: <strong style={{ color: "var(--gn)" }}>{bookingId}</strong></p>
-        {paymentConfig?.mode === "partial" && chosenPayment === "deposit" && (
+        {paidAmountJustPaid > 0 && (
+          <p style={{ fontSize: 13.5, color: "#15803d", fontWeight: 700, marginBottom: 6 }}>
+            Payment Received: {fmt(paidAmountJustPaid)}
+          </p>
+        )}
+        {paymentConfig?.mode === "partial" && (chosenPayment === "deposit" || (hasActiveGroupBooking && remainingGroupBalance > paidAmountJustPaid)) && (
           <p style={{ fontSize: 13, color: "var(--ink4)", background: "rgba(245,166,35,.08)", border: "1px solid rgba(245,166,35,.2)", borderRadius: 10, padding: "10px 16px", marginTop: 12 }}>
-            Balance due <strong>{paymentConfig.balanceDueDays} days</strong> before travel. Pay it from your dashboard.
+            Balance due <strong>{paymentConfig.balanceDueDays} days</strong> before travel. Pay it from your dashboard or via this shared link.
           </p>
         )}
         <p style={{ fontSize: 12, color: "var(--ink4)", marginTop: 16 }}>Redirecting to your bookings…</p>
       </div>
     </div>
+  );
+
+  if (hasActiveGroupBooking && groupSummary && remainingGroupBalance <= 0 && (pkg.priceUnit === "group" || pkg.priceUnit === "family")) return (
+    <section className="book-page-section" style={{ minHeight: "100vh", background: "var(--iv)" }}>
+      <Navbar />
+      <div className="container book-container" style={{ maxWidth: 680 }}>
+        <div className="book-card" style={{ textAlign: "center", padding: "36px 28px" }}>
+          <div style={{ width: 64, height: 64, borderRadius: "50%", background: "rgba(22,163,74,.12)", border: "2px solid rgba(22,163,74,.25)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
+            <span className="material-symbols-rounded" style={{ fontSize: 32, color: "#15803d" }}>verified</span>
+          </div>
+          <span className="syne" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1.4, textTransform: "uppercase", color: "#15803d", background: "rgba(22,163,74,.1)", padding: "4px 12px", borderRadius: 999 }}>
+            Booking #{groupSummary.bookingCode} • Fully Paid
+          </span>
+          <h2 className="serif" style={{ fontSize: 24, fontWeight: 700, color: "var(--ink)", margin: "14px 0 8px" }}>
+            This Custom Itinerary Is Already Booked & Paid
+          </h2>
+          <p style={{ fontSize: 13.5, color: "var(--ink3)", lineHeight: 1.6, marginBottom: 20 }}>
+            Full payment of <strong>{fmt(groupSummary.totalAmount)}</strong> has been received ({groupSummary.bookedCount} {groupSummary.bookedCount === 1 ? "traveller" : "travellers"} booked).
+          </p>
+          <div style={{ textAlign: "left", background: "var(--iv)", borderRadius: 14, padding: "14px 16px", border: "1px solid var(--line2)", marginBottom: 22 }}>
+            <div className="syne" style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: "var(--ink4)", marginBottom: 10 }}>
+              Booked Travellers ({groupSummary.bookedCount})
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {groupSummary.travellers.map((t, idx) => (
+                <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", background: "#fff", borderRadius: 8, border: "1px solid var(--line)" }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>{idx + 1}. {t.name}</span>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink3)" }}>
+                    {t.age !== undefined && t.age !== null ? `Age: ${t.age} yrs` : t.type}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <button onClick={() => router.push(`/itinerary/${pkg._id}`)} className="syne" style={{ padding: "11px 24px", background: "var(--gn)", border: "none", borderRadius: 50, color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+            View Itinerary
+          </button>
+        </div>
+      </div>
+    </section>
   );
 
   return (
@@ -607,6 +833,49 @@ function BookingContent() {
 
           {/* ── FORM ── */}
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            {hasActiveGroupBooking && groupSummary && (
+              <div className="book-card" style={{ background: "linear-gradient(135deg, rgba(0,174,204,0.06), rgba(22,163,74,0.04))", border: "1.5px solid rgba(0,174,204,0.28)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="material-symbols-rounded" style={{ fontSize: 20, color: "var(--gn)" }}>group</span>
+                    <div>
+                      <div className="syne" style={{ fontSize: 12.5, fontWeight: 800, color: "var(--ink)", textTransform: "uppercase", letterSpacing: 0.6 }}>
+                        Joining Existing Booking #{groupSummary.bookingCode}
+                      </div>
+                      <div style={{ fontSize: 12, color: "var(--ink3)", marginTop: 2 }}>
+                        <strong>{groupSummary.bookedCount}</strong> {groupSummary.bookedCount === 1 ? "person has" : "people have"} already booked via this link
+                        {groupSummary.expectedPax > groupSummary.bookedCount ? ` (${groupSummary.bookedCount} of ${groupSummary.expectedPax} planned)` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "var(--ink4)" }}>Remaining Balance</div>
+                    <div className="serif" style={{ fontSize: 20, fontWeight: 800, color: "var(--gn)" }}>{fmt(remainingGroupBalance)}</div>
+                  </div>
+                </div>
+
+                {/* Joined Travellers List with Name & Age */}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+                  {groupSummary.travellers.map((t, idx) => (
+                    <div key={idx} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#fff", padding: "6px 12px", borderRadius: 999, border: "1px solid rgba(15,23,42,0.1)", fontSize: 12.5 }}>
+                      <span style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--gn-gl)", color: "var(--gn)", fontSize: 10.5, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        {idx + 1}
+                      </span>
+                      <span style={{ fontWeight: 700, color: "var(--ink)" }}>{t.name}</span>
+                      <span style={{ fontSize: 11, color: "var(--ink4)", fontWeight: 600 }}>
+                        {t.age !== undefined && t.age !== null ? `• ${t.age} yrs` : `• ${t.type || "adult"}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12, color: "var(--ink3)", borderTop: "1px dashed rgba(0,174,204,0.25)", paddingTop: 10 }}>
+                  <span>Package Total: <strong style={{ color: "var(--ink)" }}>{fmt(effectiveGroupTotal)}</strong></span>
+                  <span>Already Paid: <strong style={{ color: "#15803d" }}>-{fmt(groupSummary.paidAmount)}</strong></span>
+                  <span>Remaining Due: <strong style={{ color: "var(--cu-d)" }}>{fmt(remainingGroupBalance)}</strong></span>
+                </div>
+              </div>
+            )}
             {submitError && (
               <div style={{ padding: "12px 16px", background: "rgba(220,53,69,.08)", border: "1px solid rgba(220,53,69,.2)", borderRadius: 12, fontSize: 13, color: "#dc3545", display: "flex", alignItems: "center", gap: 8 }}>
                 <span className="material-symbols-rounded" style={{ fontSize: 18 }}>error</span>{submitError}
@@ -616,7 +885,8 @@ function BookingContent() {
             {/* Primary Traveller */}
             <div className="book-card">
               <h3 className="syne" style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: "var(--ink3)", marginBottom: 18, display: "flex", alignItems: "center", gap: 8 }}>
-                <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--gn2)" }}>person</span>Primary Traveller
+                <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--gn2)" }}>person</span>
+                {hasActiveGroupBooking ? "Your Traveller Details" : "Primary Traveller"}
               </h3>
               <div className="book-form-grid">
                 {[
@@ -633,6 +903,33 @@ function BookingContent() {
                 <div className="form-field">
                   <label className="syne" style={{ display: "block", fontSize: 9.5, fontWeight: 700, letterSpacing: 1.5, textTransform: "uppercase", color: "var(--ink4)", marginBottom: 6 }}>Phone *</label>
                   <PhoneInput value={phone} onChange={setPhone} placeholder="98765 43210" style={{ padding: "4px 4px", borderRadius: 12, border: "1.5px solid var(--line2)", background: "var(--iv)", minHeight: 48, width: "100%", boxSizing: "border-box" }} />
+                </div>
+                <div className="form-field">
+                  <label className="syne" style={{ display: "block", fontSize: 9.5, fontWeight: 700, letterSpacing: 1.5, textTransform: "uppercase", color: "var(--ink4)", marginBottom: 6 }}>Date of Birth</label>
+                  <input
+                    type="date"
+                    max={new Date().toISOString().split("T")[0]}
+                    value={primaryDob}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPrimaryDob(val);
+                      const calc = calculateAgeFromDob(val);
+                      if (calc !== undefined) setPrimaryAge(String(calc));
+                    }}
+                    style={{ width: "100%", padding: "13px 16px", background: "var(--iv)", border: "1.5px solid var(--line2)", borderRadius: 12, fontSize: 14, color: "var(--ink)", outline: "none", boxSizing: "border-box" }}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="syne" style={{ display: "block", fontSize: 9.5, fontWeight: 700, letterSpacing: 1.5, textTransform: "uppercase", color: "var(--ink4)", marginBottom: 6 }}>Age (Yrs)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    placeholder="e.g. 29"
+                    value={primaryAge}
+                    onChange={(e) => setPrimaryAge(e.target.value)}
+                    style={{ width: "100%", padding: "13px 16px", background: "var(--iv)", border: "1.5px solid var(--line2)", borderRadius: 12, fontSize: 14, color: "var(--ink)", outline: "none", boxSizing: "border-box" }}
+                  />
                 </div>
                 {pkg.isInternational && (
                   <>
@@ -827,37 +1124,83 @@ function BookingContent() {
               </div>
             )}
 
-            {/* Payment option selector — only shown for partial packages */}
-            {paymentConfig?.mode === "partial" && (
+            {/* Payment option selector — shown for partial packages OR shared group bookings */}
+            {(paymentConfig?.mode === "partial" || hasActiveGroupBooking) && (
               <div className="book-card">
                 <h3 className="syne" style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: "var(--ink3)", marginBottom: 18, display: "flex", alignItems: "center", gap: 8 }}>
                   <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--gn2)" }}>payments</span>Payment Option
                 </h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  {/* Deposit option */}
-                  <label className="pay-option-label" style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 18px", border: `2px solid ${chosenPayment === "deposit" ? "var(--gn2)" : "var(--line2)"}`, borderRadius: 14, cursor: "pointer", background: chosenPayment === "deposit" ? "rgba(0,174,204,.04)" : "#fff", transition: "all .2s" }}>
-                    <input type="radio" name="payOpt" value="deposit" checked={chosenPayment === "deposit"} onChange={() => setChosenPayment("deposit")} style={{ marginTop: 3, accentColor: "var(--gn2)" }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="syne" style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>
-                        {paymentConfig.depositLabel || `Pay Deposit — ${fmt(paymentConfig.depositType === "percent" ? Math.round(paymentConfig.depositValue / 100 * priceBreakdown.total) : paymentConfig.depositValue)} now`}
+                  {/* Deposit / Share option */}
+                  {paymentConfig?.mode === "partial" && (!hasActiveGroupBooking || suggestedDepositForJoining < remainingGroupBalance) && (
+                    <label className="pay-option-label" style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 18px", border: `2px solid ${chosenPayment === "deposit" ? "var(--gn2)" : "var(--line2)"}`, borderRadius: 14, cursor: "pointer", background: chosenPayment === "deposit" ? "rgba(0,174,204,.04)" : "#fff", transition: "all .2s" }}>
+                      <input type="radio" name="payOpt" value="deposit" checked={chosenPayment === "deposit"} onChange={() => setChosenPayment("deposit")} style={{ marginTop: 3, accentColor: "var(--gn2)" }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="syne" style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>
+                          {hasActiveGroupBooking
+                            ? (adultsCount + childrenCount > 1
+                                ? `Pay Group Share (${adultsCount + childrenCount} × ${fmt(depositSharePerSlot)})`
+                                : (paymentConfig.depositLabel || `Pay Your Share — ${fmt(suggestedDepositForJoining)} now`))
+                            : (paymentConfig.depositLabel || `Pay Deposit — ${fmt(suggestedDepositForJoining)} now`)}
+                        </div>
+                        <p style={{ fontSize: 12, color: "var(--ink3)", lineHeight: 1.5 }}>
+                          {hasActiveGroupBooking
+                            ? `Deducts directly from the remaining group balance (${fmt(remainingGroupBalance)}). Remaining balance due ${paymentConfig.balanceDueDays} days before travel.`
+                            : `Reserve your spot with a ${paymentConfig.depositType === "percent" ? `${paymentConfig.depositValue}%` : fmt(paymentConfig.depositValue)} deposit. Pay the balance ${paymentConfig.balanceDueDays} days before travel.`}
+                        </p>
                       </div>
-                      <p style={{ fontSize: 12, color: "var(--ink3)", lineHeight: 1.5 }}>
-                        Reserve your spot with a {paymentConfig.depositType === "percent" ? `${paymentConfig.depositValue}%` : fmt(paymentConfig.depositValue)} deposit. Pay the balance {paymentConfig.balanceDueDays} days before travel.
-                      </p>
-                    </div>
-                    <div className="serif pay-option-amount" style={{ fontSize: 18, fontWeight: 700, color: "var(--gn)", flexShrink: 0 }}>
-                      {fmt(paymentConfig.depositType === "percent" ? Math.round(paymentConfig.depositValue / 100 * priceBreakdown.total) : paymentConfig.depositValue)}
-                    </div>
-                  </label>
-                  {/* Full option */}
+                      <div className="serif pay-option-amount" style={{ fontSize: 18, fontWeight: 700, color: "var(--gn)", flexShrink: 0 }}>
+                        {fmt(suggestedDepositForJoining)}
+                      </div>
+                    </label>
+                  )}
+
+                  {/* Full / Full Remaining Balance option */}
                   <label className="pay-option-label" style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 18px", border: `2px solid ${chosenPayment === "full" ? "var(--gn2)" : "var(--line2)"}`, borderRadius: 14, cursor: "pointer", background: chosenPayment === "full" ? "rgba(0,174,204,.04)" : "#fff", transition: "all .2s" }}>
                     <input type="radio" name="payOpt" value="full" checked={chosenPayment === "full"} onChange={() => setChosenPayment("full")} style={{ marginTop: 3, accentColor: "var(--gn2)" }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="syne" style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>Pay Full Amount Now</div>
-                      <p style={{ fontSize: 12, color: "var(--ink3)", lineHeight: 1.5 }}>Pay the complete package price in one go. No balance due later.</p>
+                      <div className="syne" style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>
+                        {hasActiveGroupBooking ? "Pay Full Remaining Balance" : "Pay Full Amount Now"}
+                      </div>
+                      <p style={{ fontSize: 12, color: "var(--ink3)", lineHeight: 1.5 }}>
+                        {hasActiveGroupBooking
+                          ? `${fmt(groupSummary?.paidAmount || 0)} has already been paid. Paying ${fmt(remainingGroupBalance)} completes the entire group booking.`
+                          : "Pay the complete package price in one go. No balance due later."}
+                      </p>
                     </div>
-                    <div className="serif pay-option-amount" style={{ fontSize: 18, fontWeight: 700, color: "var(--gn)", flexShrink: 0 }}>{fmt(priceBreakdown.total)}</div>
+                    <div className="serif pay-option-amount" style={{ fontSize: 18, fontWeight: 700, color: "var(--gn)", flexShrink: 0 }}>
+                      {fmt(hasActiveGroupBooking ? remainingGroupBalance : priceBreakdown.total)}
+                    </div>
                   </label>
+
+                  {/* Custom split option when joining a shared custom itinerary with balance left */}
+                  {hasActiveGroupBooking && remainingGroupBalance > 1 && (
+                    <label className="pay-option-label" style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 18px", border: `2px solid ${chosenPayment === "custom" ? "var(--gn2)" : "var(--line2)"}`, borderRadius: 14, cursor: "pointer", background: chosenPayment === "custom" ? "rgba(0,174,204,.04)" : "#fff", transition: "all .2s" }}>
+                      <input type="radio" name="payOpt" value="custom" checked={chosenPayment === "custom"} onChange={() => setChosenPayment("custom")} style={{ marginTop: 3, accentColor: "var(--gn2)" }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="syne" style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)", marginBottom: 4 }}>
+                          Pay Custom Share Amount
+                        </div>
+                        <p style={{ fontSize: 12, color: "var(--ink3)", lineHeight: 1.5, marginBottom: chosenPayment === "custom" ? 10 : 0 }}>
+                          Splitting the bill with co-travellers? Enter the exact amount you want to pay now (up to {fmt(remainingGroupBalance)}).
+                        </p>
+                        {chosenPayment === "custom" && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ fontWeight: 700, color: "var(--ink)" }}>₹</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={remainingGroupBalance}
+                              value={customSplitAmount}
+                              onChange={(e) => setCustomSplitAmount(e.target.value)}
+                              placeholder={`e.g. ${suggestedDepositForJoining || Math.round(remainingGroupBalance / 2)}`}
+                              style={{ flex: 1, padding: "9px 12px", background: "#fff", border: "1.5px solid var(--gn2)", borderRadius: 10, fontSize: 14, fontWeight: 700, color: "var(--ink)", outline: "none" }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </label>
+                  )}
                 </div>
               </div>
             )}
@@ -909,6 +1252,11 @@ function BookingContent() {
                       </div>
                     )}
                   </>
+                ) : pkg.priceUnit === "couple" ? (
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--ink3)", marginBottom: 5 }}>
+                    <span>Couples ({priceBreakdown.couplesCount} × {fmt(basePrice)})</span>
+                    <span style={{ fontWeight: 600, color: "var(--ink)" }}>{fmt(priceBreakdown.adultTotal)}</span>
+                  </div>
                 ) : (
                   <>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--ink3)", marginBottom: 5 }}>
@@ -923,7 +1271,7 @@ function BookingContent() {
                     )}
                   </>
                 )}
-                {hotelUpgradeTotal > 0 && (
+                {hotelUpgradeTotal > 0 && !(hasActiveGroupBooking && (pkg.priceUnit === "group" || pkg.priceUnit === "family")) && (
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, color: "var(--cu-d)", marginBottom: 5, background: "rgba(245,166,35,0.08)", padding: "4px 8px", borderRadius: 6 }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
                       <span className="material-symbols-rounded" style={{ fontSize: 15 }}>hotel</span>
@@ -934,8 +1282,26 @@ function BookingContent() {
                 )}
                 <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                   <span className="syne" style={{ fontSize: 11, fontWeight: 700, color: "var(--ink)" }}>Package Total</span>
-                  <span className="serif" style={{ fontSize: 20, fontWeight: 700, color: "var(--ink)", textDecoration: appliedCoupon ? "line-through" : "none", opacity: appliedCoupon ? 0.5 : 1 }}>{fmt(priceBreakdown.total)}</span>
+                  <span className="serif" style={{ fontSize: 20, fontWeight: 700, color: "var(--ink)", textDecoration: appliedCoupon ? "line-through" : "none", opacity: appliedCoupon ? 0.5 : 1 }}>
+                    {fmt(hasActiveGroupBooking ? effectiveGroupTotal : priceBreakdown.total)}
+                  </span>
                 </div>
+                {hasActiveGroupBooking && groupSummary && (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 6, fontSize: 12.5, color: "#15803d" }}>
+                      <span className="syne" style={{ fontWeight: 700 }}>Paid by {groupSummary.bookedCount} {groupSummary.bookedCount === 1 ? "traveller" : "travellers"}</span>
+                      <span style={{ fontWeight: 800 }}>-{fmt(groupSummary.paidAmount)}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 8, marginTop: 6, borderTop: "1px dashed var(--line)" }}>
+                      <span className="syne" style={{ fontSize: 12, fontWeight: 800, color: "var(--ink)" }}>Remaining Balance</span>
+                      <span className="serif" style={{ fontSize: 20, fontWeight: 800, color: "var(--gn)" }}>{fmt(remainingGroupBalance)}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 4, fontSize: 12, color: "var(--ink3)" }}>
+                      <span>Paying Now</span>
+                      <strong style={{ color: "var(--cu-d)" }}>{fmt(chargeNow)}</strong>
+                    </div>
+                  </>
+                )}
                 {appliedCoupon && (
                   <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 5 }}>
                     <span className="syne" style={{ fontSize: 11, fontWeight: 700, color: "var(--gn2)" }}>Discount ({appliedCoupon.code})</span>
@@ -948,22 +1314,29 @@ function BookingContent() {
                     <span className="serif" style={{ fontSize: 22, fontWeight: 800, color: "var(--gn)" }}>{fmt(priceBreakdown.total - appliedCoupon.discountAmount)}</span>
                   </div>
                 )}
-                {paymentConfig?.mode === "partial" && chosenPayment === "deposit" && (
-                  <div style={{ marginTop: 10, padding: "10px 12px", background: "rgba(245,166,35,.08)", border: "1px solid rgba(245,166,35,.2)", borderRadius: 10, fontSize: 12, color: "var(--cu-d)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                      <span>Due now (deposit)</span>
-                      <strong>{fmt(chargeNow)}</strong>
+                {(() => {
+                  const baseAfterDiscount = hasActiveGroupBooking
+                    ? remainingGroupBalance
+                    : (priceBreakdown.total - (appliedCoupon ? appliedCoupon.discountAmount : 0));
+                  const leftAfterNow = Math.max(0, baseAfterDiscount - chargeNow);
+                  if (leftAfterNow <= 0) return null;
+                  return (
+                    <div style={{ marginTop: 10, padding: "10px 12px", background: "rgba(245,166,35,.08)", border: "1px solid rgba(245,166,35,.2)", borderRadius: 10, fontSize: 12, color: "var(--cu-d)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                        <span>Due now</span>
+                        <strong>{fmt(chargeNow)}</strong>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink4)" }}>
+                        <span>Balance after this ({paymentConfig?.balanceDueDays || 30}d before travel)</span>
+                        <strong>{fmt(leftAfterNow)}</strong>
+                      </div>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink4)" }}>
-                      <span>Balance due ({paymentConfig.balanceDueDays}d before travel)</span>
-                      <strong>{fmt((priceBreakdown.total - (appliedCoupon ? appliedCoupon.discountAmount : 0)) - chargeNow)}</strong>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Discount Code Input */}
-              <div style={{ marginBottom: 16 }}>
+              {!hasActiveGroupBooking && <div style={{ marginBottom: 16 }}>
                 {!appliedCoupon ? (
                   <div>
                     <div style={{ display: "flex", gap: 8 }}>
@@ -996,7 +1369,7 @@ function BookingContent() {
                     <button type="button" onClick={removeCoupon} style={{ background: "none", border: "none", color: "var(--ink4)", cursor: "pointer", fontSize: 12, textDecoration: "underline" }}>Remove</button>
                   </div>
                 )}
-              </div>
+              </div>}
 
               <button type="button" disabled={submitting} onClick={handleSubmit} className="syne"
                 style={{ width: "100%", padding: 15, background: submitting ? "var(--ink4)" : "var(--gn)", border: "none", borderRadius: 50, color: "#fff", fontSize: 15, fontWeight: 700, cursor: submitting ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 6px 20px rgba(0,77,94,.2)", transition: "var(--tr)" }}>
