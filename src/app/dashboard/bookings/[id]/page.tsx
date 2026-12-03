@@ -32,6 +32,7 @@ interface BookingDetail {
   totalAmount: number;
   paidAmount?: number;
   travellers: number | { adults?: number; children?: number; infants?: number };
+  travellersDetails?: { name?: string; age?: number; type?: string }[];
   paymentStatus?: string;
   createdAt: string;
   enquiry?: {
@@ -572,6 +573,23 @@ export default function BookingDetailPage() {
                   ? `${(booking.travellers as { adults?: number; children?: number; infants?: number }).adults || 0} Adults, ${(booking.travellers as { adults?: number; children?: number; infants?: number }).children || 0} Children, ${(booking.travellers as { adults?: number; children?: number; infants?: number }).infants || 0} Infants`
                   : `${booking.travellers || 1} ${(booking.travellers || 1) === 1 ? "person" : "people"}`}
               </p>
+              {booking.travellersDetails && booking.travellersDetails.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                  {booking.travellersDetails.map((t, idx) => (
+                    <span key={idx} style={{ fontSize: 11.5, background: "var(--iv)", border: "1px solid var(--line)", padding: "3px 10px", borderRadius: 999, color: "var(--ink2)", fontWeight: 600 }}>
+                      {idx + 1}. {t.name || "Traveller"}{t.age !== undefined ? ` (Age ${t.age})` : ""}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {booking.package?.isCustom && booking.status !== "cancelled" && (
+                <Link
+                  href={`/book/${booking.package.slug || booking.package._id}?mode=add-traveller`}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 4, marginTop: 8, fontSize: 12, fontWeight: 700, color: "var(--gn2)", textDecoration: "underline" }}
+                >
+                  + Add a Traveller via Booking Link
+                </Link>
+              )}
             </div>
             <div>
               <p style={{ fontSize: 12, color: "var(--ink3)" }}>Total Amount</p>

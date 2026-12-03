@@ -21,7 +21,7 @@ interface Booking {
   operationStatus?: string;
   isVendorConfirmed?: boolean;
   totalAmount: number;
-  travellers: number;
+  travellers: number | { adults?: number; children?: number; infants?: number };
 }
 
 type FilterTab = "all" | "upcoming" | "completed" | "cancelled";
@@ -46,15 +46,18 @@ export default function MyBookingsPage() {
     fetchBookings();
   }, []);
 
+  const getBookingStatus = (b: Booking) => b.status || b.bookingStatus || "pending";
+
   const filteredBookings = bookings.filter((b) => {
+    const st = getBookingStatus(b);
     if (activeTab === "all") return true;
     if (activeTab === "upcoming") {
       return (
         new Date(b.travelDate) > new Date() &&
-        (b.status === "confirmed" || b.status === "pending" || b.status === "vendor-confirmed" || b.status === "staff-confirmed")
+        (st === "confirmed" || st === "pending" || st === "vendor-confirmed" || st === "staff-confirmed")
       );
     }
-    return b.status === activeTab;
+    return st === activeTab;
   });
 
   const tabs: { key: FilterTab; label: string }[] = [
@@ -233,27 +236,41 @@ export default function MyBookingsPage() {
                     year: "numeric",
                   })}
                 </p>
-                <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8 }}>
-                  <span
-                    className="syne"
-                    style={{
-                      ...getStatusStyle(booking.status),
-                      padding: "4px 12px",
-                      borderRadius: 16,
-                      fontSize: 11,
-                      fontWeight: 600,
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {booking.status === "vendor-confirmed"
-                      ? "Vendor Confirmed"
-                      : booking.status === "staff-confirmed"
-                      ? "Confirmed"
-                      : booking.status}
-                  </span>
-                  <span style={{ fontSize: 13, color: "var(--ink3)" }}>
-                    ₹{booking.totalAmount?.toLocaleString("en-IN")}
-                  </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+                  {(() => {
+                    const st = getBookingStatus(booking);
+                    const totalPax =
+                      typeof booking.travellers === "object" && booking.travellers !== null
+                        ? (booking.travellers.adults || 0) + (booking.travellers.children || 0) + (booking.travellers.infants || 0)
+                        : Number(booking.travellers || 1);
+                    return (
+                      <>
+                        <span
+                          className="syne"
+                          style={{
+                            ...getStatusStyle(st),
+                            padding: "4px 12px",
+                            borderRadius: 16,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            textTransform: "capitalize",
+                          }}
+                        >
+                          {st === "vendor-confirmed"
+                            ? "Vendor Confirmed"
+                            : st === "staff-confirmed"
+                            ? "Confirmed"
+                            : st}
+                        </span>
+                        <span style={{ fontSize: 13, color: "var(--ink3)" }}>
+                          ₹{booking.totalAmount?.toLocaleString("en-IN")}
+                        </span>
+                        <span style={{ fontSize: 12, color: "var(--ink4)", fontWeight: 600 }}>
+                          • {totalPax} {totalPax === 1 ? "Traveller" : "Travellers"}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 

@@ -696,12 +696,16 @@ export default function CustomItineraryPage() {
                         ))}
                       </div>
 
-                      <div style={{ fontSize: 12, borderTop: "1px dashed rgba(0,174,204,0.25)", paddingTop: 8, display: "flex", flexDirection: "column", gap: 3 }}>
+                      <div style={{ fontSize: 12, borderTop: "1px dashed rgba(0,174,204,0.25)", paddingTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink3)" }}>
+                          <span>Booking Total ({gbs.bookedCount} {gbs.bookedCount === 1 ? "traveller" : "travellers"})</span>
+                          <strong style={{ color: "var(--ink)" }}>₹{(gbs.totalAmount || 0).toLocaleString("en-IN")}</strong>
+                        </div>
                         <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink3)" }}>
                           <span>Paid so far</span>
                           <strong style={{ color: "#15803d" }}>-₹{(gbs.paidAmount || 0).toLocaleString("en-IN")}</strong>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink)", borderTop: "1px solid rgba(0,174,204,0.15)", paddingTop: 4, marginTop: 2 }}>
                           <span style={{ fontWeight: 700 }}>Remaining Balance</span>
                           <strong style={{ color: gbs.remainingAmount > 0 ? "var(--cu-d)" : "#15803d" }}>
                             ₹{(gbs.remainingAmount || 0).toLocaleString("en-IN")}
@@ -712,35 +716,171 @@ export default function CustomItineraryPage() {
                   );
                 })()}
 
-                {isBooked || (pkg?.groupBookingSummary?.hasActiveBooking && pkg.groupBookingSummary.remainingAmount <= 0 && (pkg.priceUnit === "group" || pkg.priceUnit === "family")) ? (
-                  <>
-                    <button disabled className="syne" style={{ display: "block", width: "100%", textAlign: "center", padding: 14, background: "var(--line2)", color: "var(--ink3)", borderRadius: 50, fontSize: 14, fontWeight: 700, border: "none", cursor: "not-allowed" }}>
-                      {pkg?.groupBookingSummary?.remainingAmount <= 0 ? "Booking Confirmed & Fully Paid" : "Your package is already booked"}
-                    </button>
-                    {pkg?.groupBookingSummary?.hasActiveBooking && pkg.groupBookingSummary.remainingAmount <= 0 && (
-                      <p style={{ fontSize: 11, color: "#15803d", textAlign: "center", marginTop: 10, fontWeight: 600 }}>
-                        ✓ Full payment of ₹{(pkg.groupBookingSummary.totalAmount || 0).toLocaleString("en-IN")} received.
+                {(() => {
+                  const gbs = pkg?.groupBookingSummary;
+                  const hasActive = Boolean(gbs?.hasActiveBooking);
+                  const remainingAmt = gbs?.remainingAmount || 0;
+                  const bookedCount = gbs?.bookedCount || 0;
+                  const billedPax = gbs?.billedPax || bookedCount || 1;
+                  const isGroupOrFamily = pkg?.priceUnit === "group" || pkg?.priceUnit === "family";
+
+                  let addOneTravellerCost: number | null = effectivePrice;
+                  if (hasActive && gbs) {
+                    const unfilledSlots = Math.max(0, billedPax - bookedCount);
+                    if (unfilledSlots > 0) {
+                      addOneTravellerCost = 0;
+                    } else if (isGroupOrFamily) {
+                      addOneTravellerCost = pkg.extraPersonPrice && pkg.extraPersonPrice > 0 ? pkg.extraPersonPrice : null;
+                    } else if (pkg.priceUnit === "couple") {
+                      addOneTravellerCost = bookedCount % 2 === 1 ? 0 : effectivePrice;
+                    } else {
+                      addOneTravellerCost = effectivePrice;
+                    }
+                  }
+
+                  const fullyLockedBooked = isBooked || (hasActive && remainingAmt <= 0 && addOneTravellerCost === null);
+
+                  if (fullyLockedBooked) {
+                    return (
+                      <>
+                        <button disabled className="syne" style={{ display: "block", width: "100%", textAlign: "center", padding: 14, background: "var(--line2)", color: "var(--ink3)", borderRadius: 50, fontSize: 14, fontWeight: 700, border: "none", cursor: "not-allowed" }}>
+                          {hasActive && remainingAmt <= 0 ? "Booking Confirmed & Fully Paid" : "Your package is already booked"}
+                        </button>
+                        {hasActive && remainingAmt <= 0 && (
+                          <p style={{ fontSize: 11, color: "#15803d", textAlign: "center", marginTop: 10, fontWeight: 600 }}>
+                            ✓ Full payment of ₹{(gbs?.totalAmount || 0).toLocaleString("en-IN")} received.
+                          </p>
+                        )}
+                      </>
+                    );
+                  }
+
+                  if (hasActive && gbs) {
+                    return (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+                        {/* CTA 1: Add a Traveller */}
+                        {addOneTravellerCost !== null ? (
+                          <Link
+                            href={`/book/${id}?mode=add-traveller`}
+                            className="syne"
+                            style={{
+                              display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
+                              width: "100%", padding: "11px 16px", background: "#fff",
+                              color: "var(--gn)", border: "1.5px solid var(--gn)", borderRadius: 14,
+                              fontSize: 13, fontWeight: 700, textDecoration: "none", boxSizing: "border-box",
+                            }}
+                          >
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                              <span className="material-symbols-rounded" style={{ fontSize: 17 }}>person_add</span>
+                              Add a Traveller
+                            </span>
+                            <span style={{ fontSize: 11, fontWeight: 700, background: "var(--gn-gl)", padding: "2px 8px", borderRadius: 999 }}>
+                              {addOneTravellerCost > 0
+                                ? `+₹${addOneTravellerCost.toLocaleString("en-IN")}${pkg.priceUnit === "couple" ? " / couple" : ""}`
+                                : "Included Slot"}
+                            </span>
+                          </Link>
+                        ) : (
+                          <div style={{ fontSize: 11, color: "var(--ink4)", textAlign: "center", padding: "8px 10px", background: "var(--iv)", borderRadius: 10, border: "1px solid var(--line)" }}>
+                            Group capacity reached ({bookedCount} of {gbs.expectedPax}). Contact our team to add extra travellers.
+                          </div>
+                        )}
+
+                        {/* CTA 2: Pay Full Remaining Amount */}
+                        {remainingAmt > 0 ? (
+                          <Link
+                            href={`/book/${id}?mode=pay-full`}
+                            className="syne"
+                            style={{
+                              display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                              width: "100%", textAlign: "center", padding: "13px 16px",
+                              background: "var(--cu)", color: "#fff", borderRadius: 50,
+                              fontSize: 13.5, fontWeight: 700, textDecoration: "none", boxSizing: "border-box",
+                            }}
+                          >
+                            <span className="material-symbols-rounded" style={{ fontSize: 17 }}>check_circle</span>
+                            Pay Full Remaining Balance (₹{remainingAmt.toLocaleString("en-IN")})
+                          </Link>
+                        ) : (
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "11px 14px", background: "rgba(22,163,74,.1)", color: "#15803d", borderRadius: 12, fontSize: 12.5, fontWeight: 700 }}>
+                            <span className="material-symbols-rounded" style={{ fontSize: 16 }}>verified</span>
+                            Full Balance Paid (₹0 due)
+                          </div>
+                        )}
+
+                        {/* CTA 3: Pay a Custom / Partial Amount */}
+                        {remainingAmt > 0 && (
+                          <Link
+                            href={`/book/${id}?mode=pay-partial`}
+                            className="syne"
+                            style={{
+                              display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                              width: "100%", textAlign: "center", padding: "11px 16px",
+                              background: "var(--gn)", color: "#fff", borderRadius: 50,
+                              fontSize: 13, fontWeight: 700, textDecoration: "none", boxSizing: "border-box",
+                            }}
+                          >
+                            <span className="material-symbols-rounded" style={{ fontSize: 16 }}>payments</span>
+                            Pay Partial / Custom Amount
+                          </Link>
+                        )}
+
+                        <p style={{ fontSize: 11, color: "var(--ink4)", textAlign: "center", marginTop: 2, lineHeight: 1.45 }}>
+                          {remainingAmt > 0
+                            ? "Paying full or partial deducts directly from the pending balance without adding a new traveller. Only \"Add a Traveller\" adds someone new."
+                            : `Full payment received for ${bookedCount} ${bookedCount === 1 ? "traveller" : "travellers"}. You can still add another traveller above.`}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  // Initial state before any booking is made on this itinerary
+                  return (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+                      <Link
+                        href={`/book/${id}?mode=add-traveller`}
+                        className="syne"
+                        style={{
+                          display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                          width: "100%", padding: "11px 16px", background: "#fff",
+                          color: "var(--gn)", border: "1.5px solid var(--gn)", borderRadius: 14,
+                          fontSize: 13, fontWeight: 700, textDecoration: "none", boxSizing: "border-box",
+                        }}
+                      >
+                        <span className="material-symbols-rounded" style={{ fontSize: 17 }}>person_add</span>
+                        Add Travellers &amp; Book
+                      </Link>
+                      <Link
+                        href={`/book/${id}?mode=pay-full`}
+                        className="syne"
+                        style={{
+                          display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                          width: "100%", textAlign: "center", padding: "13px 16px",
+                          background: "var(--cu)", color: "#fff", borderRadius: 50,
+                          fontSize: 14, fontWeight: 700, textDecoration: "none", boxSizing: "border-box",
+                        }}
+                      >
+                        Pay Full Amount
+                      </Link>
+                      <Link
+                        href={`/book/${id}?mode=pay-partial`}
+                        className="syne"
+                        style={{
+                          display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                          width: "100%", textAlign: "center", padding: "11px 16px",
+                          background: "var(--gn)", color: "#fff", borderRadius: 50,
+                          fontSize: 13, fontWeight: 700, textDecoration: "none", boxSizing: "border-box",
+                        }}
+                      >
+                        <span className="material-symbols-rounded" style={{ fontSize: 16 }}>payments</span>
+                        Pay Partial / Custom Amount
+                      </Link>
+                      <p style={{ fontSize: 11, color: "var(--ink4)", textAlign: "center", marginTop: 2, lineHeight: 1.45 }}>
+                        Add travellers, pay the full package total, or pay any partial amount now and leave the rest pending.
                       </p>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <Link href={`/book/${id}`} className="syne" style={{ display: "block", width: "100%", textAlign: "center", padding: 14, background: "var(--cu)", color: "#fff", borderRadius: 50, fontSize: 14, fontWeight: 700, textDecoration: "none" }}>
-                      {pkg?.groupBookingSummary?.hasActiveBooking
-                        ? (pkg.groupBookingSummary.remainingAmount > 0
-                            ? `Join Booking & Pay (₹${(pkg.groupBookingSummary.remainingAmount || 0).toLocaleString("en-IN")} left)`
-                            : `Join Group & Pay Per ${pkg.priceUnit === "couple" ? "Couple" : "Person"} (₹${effectivePrice.toLocaleString("en-IN")})`)
-                        : "Confirm This Itinerary"}
-                    </Link>
-                    <p style={{ fontSize: 11, color: "var(--ink4)", textAlign: "center", marginTop: 12 }}>
-                      {pkg?.groupBookingSummary?.hasActiveBooking
-                        ? (pkg.groupBookingSummary.remainingAmount > 0
-                            ? `₹${(pkg.groupBookingSummary.paidAmount || 0).toLocaleString("en-IN")} already paid by ${pkg.groupBookingSummary.bookedCount} ${pkg.groupBookingSummary.bookedCount === 1 ? "traveller" : "travellers"}. Your payment deducts from the balance.`
-                            : `${pkg.groupBookingSummary.bookedCount} ${pkg.groupBookingSummary.bookedCount === 1 ? "traveller has" : "travellers have"} booked so far. Adding yourself bills ₹${effectivePrice.toLocaleString("en-IN")} per ${pkg.priceUnit === "couple" ? "couple" : "person"} into Booking #${pkg.groupBookingSummary.bookingCode}.`)
-                        : "Clicking confirm will start the booking process for this custom itinerary."}
-                    </p>
-                  </>
-                )}
+                    </div>
+                  );
+                })()}
               </div>
               {/* Enquiry form for questions/modifications */}
               <div style={{ marginTop: 20 }}>
