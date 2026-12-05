@@ -401,11 +401,11 @@ function buildRecommendationsList(
       <!-- Bullet Points List -->
       <ul style="margin: 0 0 14px 0; padding-left: 20px; list-style-type: disc;">
         ${items
-          .map(
-            (item) =>
-              `<li style="font-size: 13.5px; color: var(--ink, #1e293b); line-height: 1.6; margin-bottom: 6px;">${item}</li>`
-          )
-          .join("")}
+      .map(
+        (item) =>
+          `<li style="font-size: 13.5px; color: var(--ink, #1e293b); line-height: 1.6; margin-bottom: 6px;">${item}</li>`
+      )
+      .join("")}
       </ul>
 
       <!-- Disclaimer at the bottom -->
@@ -475,7 +475,7 @@ function buildDayImageSlider(images: { src: string; label?: string }[]): string 
   return `<div id="${id}" data-cur="0" style="position:relative;margin:10px 0 16px;overflow:hidden;border-radius:12px">
     <div id="${trackId}" style="display:flex;gap:10px;padding:0 4px;transition:transform .35s ease;will-change:transform">
       ${images.map(({ src, label }, i) =>
-        `<div style="position:relative;min-width:calc(45% - 6px);max-width:calc(45% - 6px);flex-shrink:0;border-radius:12px;overflow:hidden">
+    `<div style="position:relative;min-width:calc(45% - 6px);max-width:calc(45% - 6px);flex-shrink:0;border-radius:12px;overflow:hidden">
           <img src="${src}" alt="${label || 'Day photo'}" class="day-sl-img" data-lightbox data-idx="${i}"
             style="width:100%;height:180px;object-fit:cover;display:block;cursor:pointer;" />
           ${label ? `<div style="position:absolute;bottom:0;left:0;right:0;
@@ -485,7 +485,7 @@ function buildDayImageSlider(images: { src: string; label?: string }[]): string 
               text-shadow:0 1px 3px rgba(0,0,0,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</span>
           </div>` : ""}
         </div>`
-      ).join("")}
+  ).join("")}
     </div>
     ${total > 1 ? `
     <button style="position:absolute;left:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;
@@ -513,7 +513,7 @@ function buildFlightContent(flight: any, hideHeader: boolean = false, flightDate
   const icon = isTrain ? "train" : "flight_takeoff";
   const iconColor = isTrain ? "#c2410c" : "#4338ca";
   let html = `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:16px">`;
-  
+
   if (!hideHeader) {
     html += `<span class="material-symbols-rounded" style="font-size:24px;color:${iconColor}">${icon}</span>`;
     html += `<div style="flex:1">`;
@@ -524,12 +524,12 @@ function buildFlightContent(flight: any, hideHeader: boolean = false, flightDate
       html += `<p style="font-size:11.5px;font-weight:700;color:var(--cu-d);margin-bottom:6px">📅 Travel Date: ${flightDate}</p>`;
     }
   }
-  
+
   if (flight.class) html += `<p style="font-size:12px;color:var(--ink4)">${isTrain ? "Train Class" : "Cabin Class"}: <strong>${flight.class}</strong></p>`;
 
   html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;background:var(--iv);border-radius:10px;padding:12px 14px;border:1px solid var(--line);flex-wrap:wrap;gap:10px;min-width:0">`;
   html += `<div style="flex:1;min-width:110px"><p style="font-size:10px;color:var(--ink4);text-transform:uppercase;letter-spacing:1px;font-weight:700">Departure</p><p style="font-size:15px;font-weight:700;color:var(--ink);word-break:break-word;margin:2px 0">${flight.departure || "Scheduled"}</p><p style="font-size:12.5px;font-weight:500;color:var(--ink2);word-break:break-word">${flight.from}</p></div>`;
-  
+
   html += `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;min-width:50px"><span class="material-symbols-rounded" style="font-size:18px;color:${iconColor}">${icon}</span><span style="font-size:9.5px;font-weight:700;color:var(--ink4);text-transform:uppercase">Transit</span></div>`;
 
   html += `<div style="text-align:right;flex:1;min-width:110px"><p style="font-size:10px;color:var(--ink4);text-transform:uppercase;letter-spacing:1px;font-weight:700">Arrival</p><p style="font-size:15px;font-weight:700;color:var(--ink);word-break:break-word;margin:2px 0">${flight.arrival || "Scheduled"}</p><p style="font-size:12.5px;font-weight:500;color:var(--ink2);word-break:break-word">${flight.to}</p></div>`;
@@ -636,8 +636,51 @@ function buildItineraryContent(day: any, dayFlights: any[] = [], imageMap?: Reco
 }
 
 
+/* ── Helper: summarize room count & breakdown for a stay or hotel option ── */
+function getStayRoomSummary(source: any, fallback?: any): { totalRooms: number | null; roomBreakdownText: string } {
+  const srcCats = Array.isArray(source?.roomCategories)
+    ? source.roomCategories.filter((rc: any) => rc && (rc.roomType || rc.rooms))
+    : [];
+  const fbCats = Array.isArray(fallback?.roomCategories)
+    ? fallback.roomCategories.filter((rc: any) => rc && (rc.roomType || rc.rooms))
+    : [];
+  const categories = srcCats.length > 0 ? srcCats : fbCats;
+
+  const srcRooms = Number(source?.rooms);
+  const fbRooms = Number(fallback?.rooms);
+  const explicitRooms = Number.isFinite(srcRooms) && srcRooms > 0
+    ? srcRooms
+    : (Number.isFinite(fbRooms) && fbRooms > 0 ? fbRooms : null);
+
+  if (categories.length > 0) {
+    const hasExplicitCatCounts = categories.some((rc: any) => Number(rc?.rooms) > 0);
+    const totalFromCats = categories.reduce((sum: number, rc: any) => sum + (Number(rc?.rooms) > 0 ? Number(rc.rooms) : 1), 0);
+    const totalRooms = hasExplicitCatCounts ? totalFromCats : (explicitRooms ?? totalFromCats);
+    const roomBreakdownText = categories
+      .map((rc: any) => {
+        const count = Number(rc?.rooms) > 0
+          ? Number(rc.rooms)
+          : (categories.length === 1 && explicitRooms ? explicitRooms : 0);
+        const type = rc?.roomType || source?.roomType || fallback?.roomType || "Standard Room";
+        return count > 0 ? `${count}× ${type}` : type;
+      })
+      .join(" | ");
+    return { totalRooms, roomBreakdownText };
+  }
+
+  const roomType = source?.roomType || fallback?.roomType || "";
+  if (explicitRooms && roomType) {
+    return { totalRooms: explicitRooms, roomBreakdownText: `${explicitRooms}× ${roomType}` };
+  }
+  if (explicitRooms) {
+    return { totalRooms: explicitRooms, roomBreakdownText: `${explicitRooms} ${explicitRooms === 1 ? "Room" : "Rooms"}` };
+  }
+  return { totalRooms: null, roomBreakdownText: roomType || "Standard Room" };
+}
+
 /* ── Helper: build HTML content for stays ── */
 function buildStayContent(stay: any, dateInfo?: StayDateInfo): string {
+  const roomSummary = getStayRoomSummary(stay);
   let html = "";
   html += `<p style="font-size:15px;font-weight:600;color:var(--ink);margin-bottom:6px">${stay.name}</p>`;
   const stayAddress = stay.address || stay.location || stay.city || "";
@@ -681,21 +724,17 @@ function buildStayContent(stay: any, dateInfo?: StayDateInfo): string {
         </div>
         <div>
           <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--ink4)">Duration of Stay</div>
-          <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:1px">${dateInfo.nights} ${dateInfo.nights > 1 ? 'Nights' : 'Night'}</div>
-          <div style="font-size:10.5px;color:var(--ink3)">${
-            stay.roomCategories && stay.roomCategories.length > 0
-              ? stay.roomCategories.map((rc: any) => `${rc.rooms ? rc.rooms + '× ' : ''}${rc.roomType}`).join(' | ')
-              : (stay.roomType || 'Standard Room')
-          }</div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:1px">${dateInfo.nights} ${dateInfo.nights > 1 ? 'Nights' : 'Night'}${roomSummary.totalRooms ? ` · ${roomSummary.totalRooms} ${roomSummary.totalRooms > 1 ? 'Rooms' : 'Room'}` : ''}</div>
+          <div style="font-size:10.5px;color:var(--ink3)">${roomSummary.roomBreakdownText}</div>
         </div>
       </div>
     </div>`;
   }
   const meta: string[] = [];
   if (stay.nights) meta.push(`${stay.nights} Night${stay.nights > 1 ? "s" : ""}`);
+  if (roomSummary.totalRooms) meta.push(`${roomSummary.totalRooms} ${roomSummary.totalRooms > 1 ? "Rooms" : "Room"}`);
   if (stay.roomCategories && stay.roomCategories.length > 0) {
-    const roomLabel = stay.roomCategories.map((rc: any) => `${rc.rooms ? rc.rooms + '× ' : ''}${rc.roomType}`).join(' · ');
-    meta.push(roomLabel);
+    meta.push(roomSummary.roomBreakdownText);
   } else if (stay.roomType) {
     meta.push(stay.roomType);
   }
@@ -1316,9 +1355,10 @@ export default function PackageTabs({ pkg, selectedHotelOptions, onSelectHotelOp
                     // Find chosen option or default
                     const chosenOpt = hasOptions
                       ? (stay.options.find((o: any) => o.optionId === currentChosenOptionId) ||
-                         stay.options.find((o: any) => o.isDefault) ||
-                         stay.options[0])
+                        stay.options.find((o: any) => o.isDefault) ||
+                        stay.options[0])
                       : null;
+                    const roomSummary = getStayRoomSummary(chosenOpt || stay, stay);
 
                     return (
                       <div
@@ -1373,9 +1413,10 @@ export default function PackageTabs({ pkg, selectedHotelOptions, onSelectHotelOp
                               >
                                 {stay.name || stay.stayLocation || `Location ${idx + 1}`}
                               </span>
-                              {stay.nights && (
+                              {(stay.nights || roomSummary.totalRooms) && (
                                 <span style={{ fontSize: 12, color: "var(--ink4)", flexShrink: 0 }}>
-                                  • {stay.nights} {stay.nights > 1 ? "Nights" : "Night"}
+                                  {stay.nights ? `• ${stay.nights} ${stay.nights > 1 ? "Nights" : "Night"}` : ""}
+                                  {roomSummary.totalRooms ? ` • ${roomSummary.totalRooms} ${roomSummary.totalRooms > 1 ? "Rooms" : "Room"}` : ""}
                                 </span>
                               )}
                               {chosenOpt && (
@@ -1504,11 +1545,12 @@ export default function PackageTabs({ pkg, selectedHotelOptions, onSelectHotelOp
                                       </div>
                                       <div>
                                         <div style={{ fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.8px", color: "var(--ink4)" }}>Duration of Stay</div>
-                                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)", marginTop: 1 }}>{dateInfo.nights} {dateInfo.nights > 1 ? "Nights" : "Night"}</div>
+                                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)", marginTop: 1 }}>
+                                          {dateInfo.nights} {dateInfo.nights > 1 ? "Nights" : "Night"}
+                                          {roomSummary.totalRooms ? ` · ${roomSummary.totalRooms} ${roomSummary.totalRooms > 1 ? "Rooms" : "Room"}` : ""}
+                                        </div>
                                         <div style={{ fontSize: 10.5, color: "var(--ink3)" }}>
-                                          {stay.roomCategories && stay.roomCategories.length > 0
-                                            ? stay.roomCategories.map((rc: any) => `${rc.rooms ? rc.rooms + '× ' : ''}${rc.roomType}`).join(' | ')
-                                            : (stay.roomType || "Standard Room")}
+                                          {roomSummary.roomBreakdownText}
                                         </div>
                                       </div>
                                     </div>
@@ -1605,12 +1647,16 @@ export default function PackageTabs({ pkg, selectedHotelOptions, onSelectHotelOp
                                                 {opt.rating}
                                               </span>
                                             )}
-                                            {opt.roomType && (
-                                              <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                                                <span className="material-symbols-rounded" style={{ fontSize: 14, color: "var(--ink4)" }}>bed</span>
-                                                {opt.roomType}
-                                              </span>
-                                            )}
+                                            {(() => {
+                                              const optRoom = getStayRoomSummary(opt, stay);
+                                              const hasRoomInfo = Boolean(opt.roomType || optRoom.totalRooms || (opt.roomCategories && opt.roomCategories.length > 0));
+                                              return hasRoomInfo ? (
+                                                <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                                                  <span className="material-symbols-rounded" style={{ fontSize: 14, color: "var(--ink4)" }}>bed</span>
+                                                  {optRoom.roomBreakdownText}
+                                                </span>
+                                              ) : null;
+                                            })()}
                                           </div>
 
                                           {(opt.address || opt.remark) && (

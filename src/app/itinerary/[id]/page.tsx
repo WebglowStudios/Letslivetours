@@ -161,6 +161,8 @@ export default function CustomItineraryPage() {
         hotelName: opt?.name || opt?.hotelName || stay.name || "Standard Hotel",
         hotelRating: opt?.rating ? Number(opt.rating) : (stay.rating ? Number(stay.rating) : undefined),
         roomType: opt?.roomType || stay.roomType,
+        rooms: opt?.rooms ?? stay.rooms,
+        roomCategories: opt?.roomCategories?.length ? opt.roomCategories : stay.roomCategories,
         priceDifferenceApplied: opt?.priceDifference || 0,
       };
     });

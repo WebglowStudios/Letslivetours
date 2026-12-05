@@ -253,6 +253,8 @@ function BookingContent() {
                 hotelName: opt?.name || opt?.hotelName || stay.name || "Standard Hotel",
                 hotelRating: opt?.rating ? Number(opt.rating) : (stay.rating ? Number(stay.rating) : undefined),
                 roomType: opt?.roomType || stay.roomType,
+                rooms: opt?.rooms ?? stay.rooms,
+                roomCategories: opt?.roomCategories?.length ? opt.roomCategories : stay.roomCategories,
                 priceDifferenceApplied: opt?.priceDifference || 0,
               };
             });
@@ -1488,13 +1490,32 @@ function BookingContent() {
                   <span className="material-symbols-rounded" style={{ fontSize: 18, color: "var(--gn2)" }}>hotel</span>Selected Accommodations ({selectedHotelOptions.length})
                 </h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {selectedHotelOptions.map((opt, i) => (
+                  {selectedHotelOptions.map((opt, i) => {
+                    const fallbackStay = pkg?.stays?.[opt.stayIndex ?? i];
+                    const cats = (opt.roomCategories?.length ? opt.roomCategories : fallbackStay?.roomCategories) || [];
+                    const explicitRooms = Number(opt.rooms ?? fallbackStay?.rooms);
+                    const totalRooms = cats.length > 0
+                      ? (cats.some((rc: any) => Number(rc?.rooms) > 0)
+                          ? cats.reduce((s: number, rc: any) => s + (Number(rc?.rooms) > 0 ? Number(rc.rooms) : 1), 0)
+                          : (Number.isFinite(explicitRooms) && explicitRooms > 0
+                              ? explicitRooms
+                              : cats.length))
+                      : (Number.isFinite(explicitRooms) && explicitRooms > 0 ? explicitRooms : null);
+                    const roomLabel = cats.length > 0
+                      ? cats.map((rc: any) => `${rc.rooms ? `${rc.rooms}× ` : ""}${rc.roomType || "Standard Room"}`).join(" | ")
+                      : (opt.roomType || fallbackStay?.roomType || "");
+                    return (
                     <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "var(--iv)", borderRadius: 12, fontSize: 13, border: "1px solid var(--line2)", flexWrap: "wrap", gap: 8 }}>
                       <div>
                         <div style={{ fontWeight: 700, color: "var(--ink)" }}>{opt.stayLocation}: {opt.hotelName}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--ink3)", marginTop: 2, display: "flex", alignItems: "center", gap: 8 }}>
+                        <div style={{ fontSize: 11.5, color: "var(--ink3)", marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                           {opt.hotelRating && <span style={{ color: "var(--cu)", fontWeight: 700 }}>{opt.hotelRating}★</span>}
-                          {opt.roomType && <span>Room: {opt.roomType}</span>}
+                          {(totalRooms || roomLabel) && (
+                            <span>
+                              {totalRooms ? `${totalRooms} ${totalRooms === 1 ? "Room" : "Rooms"}` : "Room"}
+                              {roomLabel ? `: ${roomLabel}` : ""}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div>
@@ -1509,7 +1530,8 @@ function BookingContent() {
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
