@@ -561,7 +561,7 @@ function buildItineraryContent(day: any, dayFlights: any[] = [], imageMap?: Reco
     html += `<div style="margin-bottom:16px">`;
     dayActualFlights.forEach((flight) => {
       html += `<div style="border:1.5px solid #e0e7ff;border-radius:12px;padding:12px;margin-bottom:10px;background:#fff">`;
-      html += buildFlightContent(flight, false, dateStr);
+      html += buildFlightContent(flight, false, computeFlightOrEventDate(flight.date) || dateStr);
       html += `</div>`;
     });
     html += `</div>`;
@@ -571,7 +571,7 @@ function buildItineraryContent(day: any, dayFlights: any[] = [], imageMap?: Reco
     html += `<div style="margin-bottom:16px">`;
     dayTrains.forEach((train) => {
       html += `<div style="border:1.5px solid #fed7aa;border-radius:12px;padding:12px;margin-bottom:10px;background:#fff">`;
-      html += buildFlightContent(train, false, dateStr);
+      html += buildFlightContent(train, false, computeFlightOrEventDate(train.date) || dateStr);
       html += `</div>`;
     });
     html += `</div>`;
@@ -635,6 +635,18 @@ function buildItineraryContent(day: any, dayFlights: any[] = [], imageMap?: Reco
   return html;
 }
 
+
+function computeFlightOrEventDate(explicitDate?: string, startDate?: string | Date, dayNum: number = 1): string {
+  if (explicitDate && explicitDate.trim()) {
+    const isoMatch = explicitDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = isoMatch ? new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]), 12, 0, 0) : new Date(explicitDate);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    }
+    return explicitDate;
+  }
+  return startDate ? computeDate(startDate, dayNum) : "";
+}
 
 /* ── Helper: summarize room count & breakdown for a stay or hotel option ── */
 function getStayRoomSummary(source: any, fallback?: any): { totalRooms: number | null; roomBreakdownText: string } {
@@ -1054,7 +1066,7 @@ export default function PackageTabs({ pkg, selectedHotelOptions, onSelectHotelOp
         const result: any[] = [];
         flightEntries.forEach((f: any, i: number) => {
           const dayNum = f.day || (i + 1);
-          const dateStr = pkg?.travelDates?.startDate ? computeDate(pkg.travelDates.startDate, dayNum) : undefined;
+          const dateStr = computeFlightOrEventDate(f.date, pkg?.travelDates?.startDate, dayNum);
           result.push({
             badge: f.day ? `Day ${f.day}` : `Flight ${i + 1}`,
             badgeType: "flight",
@@ -1065,7 +1077,7 @@ export default function PackageTabs({ pkg, selectedHotelOptions, onSelectHotelOp
         });
         trainEntries.forEach((f: any, i: number) => {
           const dayNum = f.day || (i + 1);
-          const dateStr = pkg?.travelDates?.startDate ? computeDate(pkg.travelDates.startDate, dayNum) : undefined;
+          const dateStr = computeFlightOrEventDate(f.date, pkg?.travelDates?.startDate, dayNum);
           result.push({
             badge: f.day ? `Day ${f.day}` : `Train ${i + 1}`,
             badgeType: "train",

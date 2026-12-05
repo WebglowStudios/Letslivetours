@@ -66,7 +66,15 @@ function formatDateRange(startDate?: string | Date, endDate?: string | Date): st
   }
 }
 
-function computeFlightDate(startDate?: string | Date, dayNum: number = 1): string {
+function computeFlightDate(startDate?: string | Date, dayNum: number = 1, explicitDate?: string): string {
+  if (explicitDate && explicitDate.trim()) {
+    const m = explicitDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : new Date(explicitDate);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    }
+    return explicitDate;
+  }
   if (!startDate) return "";
   try {
     const d = new Date(startDate);
@@ -433,7 +441,7 @@ export default function CustomItineraryPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   {pkg.flights.map((f: any, idx: number) => {
                     const isTrain = (f.type ?? "flight") === "train";
-                    const flightDate = computeFlightDate(pkg.travelDates?.startDate, f.day || (idx + 1));
+                    const flightDate = computeFlightDate(pkg.travelDates?.startDate, f.day || (idx + 1), f.date);
                     return (
                       <div
                         key={idx}
