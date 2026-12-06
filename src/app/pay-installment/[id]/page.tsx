@@ -110,16 +110,29 @@ export default function PayInstallmentPage() {
           contact: details.customerPhone || "",
         },
         theme: { color: "#00AECC" },
+        modal: {
+          ondismiss: () => setPaying(false),
+        },
         handler: async (response) => {
           try {
-            await api.post(`/operations/public-payments/${paymentId}/verify`, {
+            const verifyRes = await api.post(`/operations/public-payments/${paymentId}/verify`, {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
-            setSuccess(true);
-            setDetails({ ...details, amountDue: 0, status: 'paid' });
-            alert("Payment successful!");
+            const updatedCp = verifyRes?.data;
+            const remaining = updatedCp
+              ? Math.max(0, (updatedCp.amount || 0) - (updatedCp.paidAmount || 0))
+              : 0;
+            if (!updatedCp || updatedCp.status === "paid" || remaining <= 0) {
+              setSuccess(true);
+              setDetails({ ...details, amountDue: 0, status: "paid" });
+              alert("Payment successful!");
+            } else {
+              setDetails({ ...details, amountDue: remaining, status: updatedCp.status || "partial" });
+              setCustomAmountToPay(String(remaining));
+              alert(`Partial payment received! Remaining balance: ₹${remaining.toLocaleString("en-IN")}`);
+            }
           } catch {
             alert("Payment received but verification failed. Please contact support.");
           }
