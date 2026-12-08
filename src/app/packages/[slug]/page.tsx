@@ -99,12 +99,14 @@ export default function PackageDetailPage() {
     return pkg.stays.map((stay: any, idx: number) => {
       const chosenOptionId = selectedHotelOptions[idx];
       const opt = stay.options?.find((o: any) => o.optionId === chosenOptionId) || stay.options?.[0];
+      const rawRating = opt?.rating || stay.rating;
+      const parsedRating = rawRating ? parseFloat(String(rawRating)) : NaN;
       return {
         stayIndex: idx,
-        stayLocation: stay.stayLocation || stay.name || `Location ${idx + 1}`,
+        stayLocation: stay.stayLocation || "",
         optionId: opt?.optionId || "default",
         hotelName: opt?.name || opt?.hotelName || stay.name || "Standard Hotel",
-        hotelRating: opt?.rating ? Number(opt.rating) : (stay.rating ? Number(stay.rating) : undefined),
+        hotelRating: Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : undefined,
         roomType: opt?.roomType || stay.roomType,
         rooms: opt?.rooms ?? stay.rooms,
         roomCategories: opt?.roomCategories?.length ? opt.roomCategories : stay.roomCategories,

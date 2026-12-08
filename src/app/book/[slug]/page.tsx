@@ -246,12 +246,14 @@ function BookingContent() {
           if ((!initialHotels || initialHotels.length === 0) && fetchedPkg.stays && Array.isArray(fetchedPkg.stays)) {
             initialHotels = fetchedPkg.stays.map((stay: any, idx: number) => {
               const opt = stay.options?.find((o: any) => o.isDefault) || stay.options?.[0];
+              const rawRating = opt?.rating || stay.rating;
+              const parsedRating = rawRating ? parseFloat(String(rawRating)) : NaN;
               return {
                 stayIndex: idx,
-                stayLocation: stay.stayLocation || stay.name || `Location ${idx + 1}`,
+                stayLocation: stay.stayLocation || "",
                 optionId: opt?.optionId || "default",
                 hotelName: opt?.name || opt?.hotelName || stay.name || "Standard Hotel",
-                hotelRating: opt?.rating ? Number(opt.rating) : (stay.rating ? Number(stay.rating) : undefined),
+                hotelRating: Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : undefined,
                 roomType: opt?.roomType || stay.roomType,
                 rooms: opt?.rooms ?? stay.rooms,
                 roomCategories: opt?.roomCategories?.length ? opt.roomCategories : stay.roomCategories,
@@ -1507,9 +1509,15 @@ function BookingContent() {
                     return (
                     <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "var(--iv)", borderRadius: 12, fontSize: 13, border: "1px solid var(--line2)", flexWrap: "wrap", gap: 8 }}>
                       <div>
-                        <div style={{ fontWeight: 700, color: "var(--ink)" }}>{opt.stayLocation}: {opt.hotelName}</div>
+                        <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                          {opt.stayLocation && opt.stayLocation.trim() !== (opt.hotelName || "").trim()
+                            ? `${opt.stayLocation}: ${opt.hotelName}`
+                            : opt.hotelName}
+                        </div>
                         <div style={{ fontSize: 11.5, color: "var(--ink3)", marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          {opt.hotelRating && <span style={{ color: "var(--cu)", fontWeight: 700 }}>{opt.hotelRating}★</span>}
+                          {Number.isFinite(Number(opt.hotelRating)) && Number(opt.hotelRating) > 0 && (
+                            <span style={{ color: "var(--cu)", fontWeight: 700 }}>{Number(opt.hotelRating)}★</span>
+                          )}
                           {(totalRooms || roomLabel) && (
                             <span>
                               {totalRooms ? `${totalRooms} ${totalRooms === 1 ? "Room" : "Rooms"}` : "Room"}
@@ -1525,7 +1533,7 @@ function BookingContent() {
                           </span>
                         ) : (
                           <span style={{ fontSize: 11, fontWeight: 700, color: "#059669", background: "rgba(16,185,129,0.12)", padding: "3px 10px", borderRadius: 50, whiteSpace: "nowrap" }}>
-                            Included (Base)
+                            Included (Default)
                           </span>
                         )}
                       </div>
