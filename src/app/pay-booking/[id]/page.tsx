@@ -16,6 +16,7 @@ interface BookingPayDetails {
   bookingId: string;
   bookingStatus: string;
   paymentStatus: string;
+  paymentFinanceStatus?: string;
   packageName: string;
   packageSlug?: string;
   duration?: string;
@@ -28,6 +29,7 @@ interface BookingPayDetails {
   travellerNames: TravellerSummary[];
   totalAmount: number;
   paidAmount: number;
+  pendingFinanceAmount?: number;
   remainingAmount: number;
   suggestedAmount: number;
   keyId: string;
@@ -42,6 +44,7 @@ function PayBookingContent() {
   const [loading, setLoading] = useState(true);
   const [details, setDetails] = useState<BookingPayDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [paidFully, setPaidFully] = useState(false);
   const [recentPaidAmount, setRecentPaidAmount] = useState<number | null>(null);
@@ -63,7 +66,8 @@ function PayBookingContent() {
         const data: BookingPayDetails = res.data;
         setDetails(data);
         setAmountInput(data.suggestedAmount > 0 ? String(data.suggestedAmount) : "");
-        if (data.paymentStatus === "paid" || data.remainingAmount <= 0) {
+        const hasPendingFinance = (data.pendingFinanceAmount || 0) > 0;
+        if (data.paymentStatus === "paid" || (data.remainingAmount <= 0 && !hasPendingFinance)) {
           setPaidFully(true);
         }
       } else {
@@ -94,7 +98,8 @@ function PayBookingContent() {
             if (next.paidAmount > prevPaid || next.remainingAmount <= 0) {
               setDetails(next);
               setRecentPaidAmount(next.paidAmount - prevPaid > 0 ? next.paidAmount - prevPaid : null);
-              if (next.remainingAmount <= 0 || next.paymentStatus === "paid") {
+              const hasPendingFinance = (next.pendingFinanceAmount || 0) > 0;
+              if (next.paymentStatus === "paid" || (next.remainingAmount <= 0 && !hasPendingFinance)) {
                 setPaidFully(true);
               } else {
                 setAmountInput(String(next.remainingAmount));
@@ -123,14 +128,15 @@ function PayBookingContent() {
 
   const handlePayNow = async () => {
     if (!details || !token) return;
-    const payAmount = editingAmount ? Number(amountInput) : details.suggestedAmount;
+    setActionError(null);
+    const payAmount = editingAmount ? Math.round(Number(amountInput)) : details.suggestedAmount;
 
     if (isNaN(payAmount) || payAmount <= 0) {
-      alert("Please enter a valid payment amount.");
+      setActionError("Please enter a valid amount greater than ₹0.");
       return;
     }
     if (payAmount > details.remainingAmount) {
-      alert(`Amount cannot exceed remaining balance (₹${details.remainingAmount.toLocaleString("en-IN")}).`);
+      setActionError(`Amount cannot exceed the remaining balance of ₹${details.remainingAmount.toLocaleString("en-IN")}.`);
       return;
     }
 
@@ -141,7 +147,7 @@ function PayBookingContent() {
         customAmount: payAmount,
       });
       if (orderRes.status !== "success" || !orderRes.data) {
-        alert(orderRes.message || "Could not start payment.");
+        setActionError(orderRes.message || "Could not start payment. Please try again.");
         setPaying(false);
         return;
       }
@@ -177,7 +183,8 @@ function PayBookingContent() {
             if (updated) {
               setDetails(updated);
               setRecentPaidAmount(payAmount);
-              if (updated.paymentStatus === "paid" || updated.remainingAmount <= 0) {
+              const hasPendingFin = (updated.pendingFinanceAmount || 0) > 0;
+              if (updated.paymentStatus === "paid" || (updated.remainingAmount <= 0 && !hasPendingFin)) {
                 setPaidFully(true);
               } else {
                 setAmountInput(String(updated.remainingAmount));
@@ -187,15 +194,18 @@ function PayBookingContent() {
               setPaidFully(true);
               setRecentPaidAmount(payAmount);
             }
-          } catch {
-            alert("Payment was received, but confirmation verification had an issue. Please contact support with your payment ID.");
+          } catch (verifyErr: any) {
+            setActionError(
+              verifyErr?.message ||
+                `Payment (${response.razorpay_payment_id}) was received, but confirmation verification needs review. Please contact +91 77700 88466.`
+            );
           } finally {
             setPaying(false);
           }
         },
       });
     } catch (err: any) {
-      alert(err?.message || "Failed to open payment gateway.");
+      setActionError(err?.message || "Failed to open Razorpay payment gateway. Please try again.");
       setPaying(false);
     }
   };
@@ -207,7 +217,13 @@ function PayBookingContent() {
     return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   };
 
-  const payButtonAmount = editingAmount ? Number(amountInput || 0) : (details?.suggestedAmount || 0);
+  const payButtonAmount = editingAmount ? Math.round(Number(amountInput || 0)) : (details?.suggestedAmount || 0);
+  const isCustomAmountInvalid = Boolean(
+    editingAmount && details && (isNaN(payButtonAmount) || payButtonAmount <= 0 || payButtonAmount > details.remainingAmount)
+  );
+  const isUnderVerification = Boolean(
+    details && details.remainingAmount <= 0 && (details.pendingFinanceAmount || 0) > 0 && details.paymentStatus !== "paid"
+  );
 
   return (
     <>
@@ -463,8 +479,36 @@ function PayBookingContent() {
                   </div>
                 </div>
               </div>
+            ) : isUnderVerification && details ? (
+              <div className="paybook-status">
+                <div className="paybook-icon loading">⏳</div>
+                <h2 style={{ fontSize: "1.3rem", color: "#0f172a", margin: "0 0 0.5rem 0" }}>
+                  Payment Under Verification
+                </h2>
+                <p style={{ color: "#475569", fontSize: "0.98rem", lineHeight: 1.6, margin: 0 }}>
+                  An offline/bank payment of{" "}
+                  <strong>₹{(details.pendingFinanceAmount || 0).toLocaleString("en-IN")}</strong> for{" "}
+                  <strong>{details.packageName}</strong> ({details.bookingId}) is currently awaiting confirmation by our accounts team. No additional payment is needed right now.
+                </p>
+              </div>
             ) : details ? (
               <div>
+                {actionError && (
+                  <div
+                    style={{
+                      background: "#fef2f2",
+                      border: "1px solid #fecaca",
+                      color: "#b91c1c",
+                      padding: "0.85rem 1rem",
+                      borderRadius: "12px",
+                      fontSize: "0.92rem",
+                      marginBottom: "1rem",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {actionError}
+                  </div>
+                )}
                 {recentPaidAmount !== null && recentPaidAmount > 0 && (
                   <div
                     style={{
@@ -545,6 +589,14 @@ function PayBookingContent() {
                       </strong>
                     </div>
                   )}
+                  {(details.pendingFinanceAmount || 0) > 0 && (
+                    <div className="paybook-row">
+                      <span>Pending Finance Approval</span>
+                      <strong style={{ color: "#b45309" }}>
+                        -₹{(details.pendingFinanceAmount || 0).toLocaleString("en-IN")}
+                      </strong>
+                    </div>
+                  )}
                   <div className="paybook-row">
                     <span>Remaining Balance</span>
                     <strong>₹{details.remainingAmount.toLocaleString("en-IN")}</strong>
@@ -586,12 +638,15 @@ function PayBookingContent() {
                           min={1}
                           max={details.remainingAmount}
                           value={amountInput}
-                          onChange={(e) => setAmountInput(e.target.value)}
+                          onChange={(e) => {
+                            setAmountInput(e.target.value);
+                            setActionError(null);
+                          }}
                           style={{
                             flex: 1,
                             padding: "0.7rem 0.85rem",
                             borderRadius: "10px",
-                            border: "1px solid #cbd5e1",
+                            border: isCustomAmountInvalid ? "1.5px solid #dc2626" : "1px solid #cbd5e1",
                             fontSize: "1.1rem",
                             fontWeight: 700,
                             color: "#0f172a",
@@ -602,6 +657,7 @@ function PayBookingContent() {
                           onClick={() => {
                             setAmountInput(String(details.suggestedAmount));
                             setEditingAmount(false);
+                            setActionError(null);
                           }}
                           style={{
                             padding: "0.7rem 0.9rem",
@@ -616,6 +672,11 @@ function PayBookingContent() {
                           Reset
                         </button>
                       </div>
+                      {isCustomAmountInvalid && (
+                        <p style={{ color: "#dc2626", fontSize: "0.82rem", fontWeight: 600, margin: "0.4rem 0 0 0" }}>
+                          Enter an amount between ₹1 and ₹{details.remainingAmount.toLocaleString("en-IN")}.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -623,7 +684,7 @@ function PayBookingContent() {
                 <button
                   type="button"
                   onClick={handlePayNow}
-                  disabled={paying || payButtonAmount <= 0}
+                  disabled={paying || payButtonAmount <= 0 || payButtonAmount > details.remainingAmount}
                   className="paybook-btn"
                 >
                   {paying
