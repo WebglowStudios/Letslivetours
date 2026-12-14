@@ -19,7 +19,7 @@ interface BookingPayDetails {
   paymentFinanceStatus?: string;
   packageName: string;
   packageSlug?: string;
-  duration?: string;
+  duration?: string | { nights?: number; days?: number };
   travelDate?: string;
   returnDate?: string;
   customerName: string;
@@ -216,6 +216,19 @@ function PayBookingContent() {
     if (isNaN(d.getTime())) return "TBD";
     return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   };
+
+  const formatDuration = (dur?: string | { nights?: number; days?: number } | null) => {
+    if (!dur) return "";
+    if (typeof dur === "string") return dur;
+    if (typeof dur === "object") {
+      const n = dur.nights ?? 0;
+      const d = dur.days ?? 0;
+      return n > 0 || d > 0 ? `${n}N / ${d}D` : "";
+    }
+    return String(dur);
+  };
+
+  const formattedDuration = formatDuration(details?.duration);
 
   const payButtonAmount = editingAmount ? Math.round(Number(amountInput || 0)) : (details?.suggestedAmount || 0);
   const isCustomAmountInvalid = Boolean(
@@ -546,7 +559,7 @@ function PayBookingContent() {
                       {details.travellers.children > 0 ? `, ${details.travellers.children} Child` : ""}
                       {details.travellers.infants > 0 ? `, ${details.travellers.infants} Infant` : ""}
                     </span>
-                    {details.duration && <span className="paybook-pill">{details.duration}</span>}
+                    {formattedDuration && <span className="paybook-pill">{formattedDuration}</span>}
                   </div>
                 </div>
 
