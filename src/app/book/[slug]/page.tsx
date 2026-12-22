@@ -73,7 +73,7 @@ interface PaymentConfig {
   groupBookingSummary?: GroupBookingSummary | null;
 }
 
-export const calculateAgeFromDob = (dobStr?: string): number | undefined => {
+const calculateAgeFromDob = (dobStr?: string): number | undefined => {
   if (!dobStr) return undefined;
   const birthDate = new Date(dobStr);
   if (isNaN(birthDate.getTime())) return undefined;
