@@ -30,6 +30,7 @@ export default function Navbar() {
     "/articles",     // articles listing + article detail
     "/gallery",      // trip gallery page
     "/itinerary/",   // custom itinerary detail
+    "/micro-booking", // micro quote & booking pages
     "/dashboard",    // user dashboard pages
   ];
   const alwaysSolid = solidNavPages.some((p) => pathname.startsWith(p));
