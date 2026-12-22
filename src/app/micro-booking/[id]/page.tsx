@@ -2,6 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 import { api } from "@/lib/api";
 import { openRazorpayCheckout } from "@/lib/razorpay";
 
@@ -61,17 +63,434 @@ function formatShortDate(d?: string) {
   return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+const SCOPED_CSS = `
+  .mb-page {
+    min-height: 100vh;
+    background: #f0fafa;
+    color: #0a1a1f;
+    font-family: var(--font-inter), 'Inter', sans-serif;
+    padding-top: 84px;
+    padding-bottom: 64px;
+  }
+  .mb-container {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 24px 0;
+  }
+  .mb-hero-banner {
+    background: linear-gradient(120deg, #004d5e 0%, #006f85 55%, #00AECC 100%);
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 28px 32px;
+    box-shadow: 0 12px 34px rgba(0, 77, 94, 0.16);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  .mb-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .mb-brand-tag {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #b8f0f8;
+  }
+  .mb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+  }
+  .mb-ref-pill {
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(0, 0, 0, 0.25);
+    padding: 4px 10px;
+    border-radius: 8px;
+    color: #ffffff;
+  }
+  .mb-hero-title {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 8px 0;
+  }
+  .mb-hero-sub {
+    font-size: 14px;
+    color: #d9f6fa;
+    margin: 0;
+  }
+  .mb-hero-price-box {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 16px;
+    padding: 16px 22px;
+    text-align: right;
+    min-width: 210px;
+  }
+  .mb-hero-price-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #b8f0f8;
+    margin-bottom: 4px;
+  }
+  .mb-hero-price-val {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .mb-hero-price-meta {
+    font-size: 12px;
+    color: #e4f9fc;
+    margin-top: 6px;
+  }
+  .mb-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .mb-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+  .mb-col-side {
+    position: sticky;
+    top: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .mb-card {
+    background: #ffffff;
+    border: 1px solid #d4ecf0;
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: 0 4px 20px rgba(0, 77, 94, 0.06);
+  }
+  .mb-section-title {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #004d5e;
+    margin: 0 0 14px 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e7f4f6;
+  }
+  .mb-hero-img-wrap {
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid #d4ecf0;
+    background: #ffffff;
+    height: 300px;
+    box-shadow: 0 4px 20px rgba(0, 77, 94, 0.06);
+  }
+  .mb-hero-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .mb-gal-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .mb-gal-item {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #d4ecf0;
+    height: 100px;
+    background: #fff;
+  }
+  .mb-gal-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .mb-trav-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .mb-trav-box {
+    background: #f5fbfc;
+    border: 1px solid #d4ecf0;
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .mb-trav-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0a1a1f;
+    margin: 0 0 3px 0;
+  }
+  .mb-trav-meta {
+    font-size: 12px;
+    color: #4a7a85;
+    text-transform: capitalize;
+    margin: 0;
+  }
+  .mb-item-card {
+    background: #f8fcfd;
+    border: 1px solid #dceef2;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .mb-item-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .mb-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .mb-item-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0a1a1f;
+    margin: 0;
+  }
+  .mb-item-sub {
+    font-size: 13px;
+    color: #4a7a85;
+    margin: 4px 0 0 0;
+  }
+  .mb-ref-chip {
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: #00697e;
+    background: #ffffff;
+    border: 1px solid #cde8ed;
+    padding: 4px 10px;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  .mb-specs-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    background: #ffffff;
+    border: 1px solid #e4f2f4;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+  }
+  .mb-spec-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #6b8f96;
+    display: block;
+    margin-bottom: 3px;
+  }
+  .mb-spec-val {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0a1a1f;
+  }
+  .mb-leg-box {
+    background: #ffffff;
+    border: 1px solid #e2f0f3;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-top: 8px;
+    font-size: 13px;
+    color: #1a3a42;
+  }
+  .mb-ul {
+    list-style: disc !important;
+    padding-left: 20px !important;
+    margin: 10px 0 0 0 !important;
+    font-size: 13px;
+    color: #1a3a42;
+    line-height: 1.65;
+  }
+  .mb-act-items-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .mb-act-item {
+    background: #ffffff;
+    border: 1px solid #e2f0f3;
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .mb-act-thumb {
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px;
+    border-radius: 8px;
+    object-fit: cover;
+    display: block;
+  }
+  .mb-airline-logo {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px;
+    border-radius: 8px;
+    object-fit: contain;
+    background: #ffffff;
+    border: 1px solid #dceef2;
+    padding: 3px;
+    display: block;
+  }
+  .mb-opt-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .mb-opt-card {
+    background: #ffffff;
+    border: 1px solid #cde8ed;
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .mb-opt-header {
+    background: #e6f7fa;
+    border-bottom: 1px solid #d4ecf0;
+    padding: 12px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #004d5e;
+  }
+  .mb-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .mb-pay-row {
+    background: #f5fbfc;
+    border: 1px solid #dceef2;
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mb-pay-btn {
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: none;
+    background: #00AECC;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+  .mb-pay-btn:hover { background: #0092ad; }
+  .mb-pay-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .mb-status-paid {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #dcfce7;
+    color: #15803d;
+  }
+  .mb-status-pending {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #fef3c7;
+    color: #b45309;
+  }
+  .mb-toast {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .mb-support-card {
+    background: #ffffff;
+    border: 1px solid #d4ecf0;
+    border-radius: 16px;
+    padding: 16px 20px;
+    font-size: 13px;
+    color: #4a7a85;
+    line-height: 1.6;
+  }
+  @media (max-width: 920px) {
+    .mb-layout { grid-template-columns: minmax(0, 1fr); }
+    .mb-col-side { position: static; }
+    .mb-specs-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .mb-info-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .mb-gal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mb-container { padding: 14px 16px 0; }
+    .mb-hero-banner { padding: 20px; }
+    .mb-hero-title { font-size: 21px; }
+    .mb-hero-price-box { width: 100%; text-align: left; }
+  }
+`;
+
 export default function PublicMicroBookingPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Loading your travel proposal...
-        </div>
-      }
-    >
-      <PublicMicroBookingContent />
-    </Suspense>
+    <>
+      <Navbar />
+      <Suspense
+        fallback={
+          <div style={{ minHeight: "80vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0fafa", paddingTop: "80px" }}>
+            <p style={{ fontSize: "14px", color: "#004d5e", fontWeight: 600 }}>Loading your travel proposal...</p>
+          </div>
+        }
+      >
+        <PublicMicroBookingContent />
+      </Suspense>
+      <Footer />
+    </>
   );
 }
 
@@ -174,10 +593,9 @@ function PublicMicroBookingContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f0f9fb] p-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-[#d4ecf0] px-8 py-6 text-center space-y-2">
-          <div className="w-8 h-8 rounded-full border-4 border-[#00AECC] border-t-transparent animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-[#004d5e]">Loading your LetsLive itinerary...</p>
+      <div style={{ minHeight: "80vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0fafa", paddingTop: "80px" }}>
+        <div style={{ background: "#ffffff", borderRadius: "16px", border: "1px solid #d4ecf0", padding: "24px 36px", textAlign: "center" }}>
+          <p style={{ fontSize: "14px", fontWeight: 600, color: "#004d5e" }}>Loading your LetsLive itinerary...</p>
         </div>
       </div>
     );
@@ -185,13 +603,11 @@ function PublicMicroBookingContent() {
 
   if (error || !data) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f0f9fb] p-6">
-        <div className="bg-white rounded-2xl shadow-md border border-red-200 max-w-md w-full p-8 text-center space-y-3">
-          <h1 className="text-lg font-bold text-slate-900">Link Unavailable</h1>
-          <p className="text-sm text-slate-600">{error || "We could not find this booking or quotation."}</p>
-          <p className="text-xs text-slate-400">
-            Need help? Call or WhatsApp +91 77700 88299 · info.letslive@gmail.com
-          </p>
+      <div style={{ minHeight: "80vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0fafa", padding: "100px 20px 40px" }}>
+        <div style={{ background: "#ffffff", borderRadius: "18px", border: "1px solid #fecaca", maxWidth: "460px", width: "100%", padding: "32px", textAlign: "center" }}>
+          <h1 style={{ fontSize: "18px", fontWeight: 700, color: "#0a1a1f", marginBottom: "8px" }}>Link Unavailable</h1>
+          <p style={{ fontSize: "14px", color: "#4a7a85", marginBottom: "12px" }}>{error || "We could not find this booking or quotation."}</p>
+          <p style={{ fontSize: "12px", color: "#6b8f96" }}>Need help? +91 77700 88299 · info.letslive@gmail.com</p>
         </div>
       </div>
     );
@@ -207,7 +623,6 @@ function PublicMicroBookingContent() {
   const trains = transports.filter((t) => t.type === "train");
   const groundTransports = transports.filter((t) => t.type !== "flight" && t.type !== "train");
 
-  // Group flights by optionGroup when alternatives exist
   const flightGroups = flights.reduce<Record<string, any[]>>((acc, fl) => {
     const grp = fl.optionGroup || "Primary Itinerary";
     if (!acc[grp]) acc[grp] = [];
@@ -216,512 +631,516 @@ function PublicMicroBookingContent() {
   }, {});
 
   return (
-    <div className="min-h-screen bg-[#f0f9fb] text-slate-800 pb-14">
-      {/* Top Brand Banner */}
-      <div className="bg-gradient-to-r from-[#004d5e] via-[#00697e] to-[#00AECC] text-white">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-7 flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#b8f0f8]">
-                LetsLive Tours
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white/15 border border-white/25">
-                {isQuote ? "Quotation Proposal" : "Booking Confirmation"}
-              </span>
-              <span className="font-mono text-[11px] font-bold bg-black/20 px-2 py-0.5 rounded">
-                {op.operationId}
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold leading-snug">
-              {op.microMeta?.title || op.destination || op.operationId}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#d8f6fa]">
-              Prepared for <strong>{leadName}</strong> · {pax} {pax === 1 ? "Guest" : "Guests"} · Travel Date:{" "}
-              <strong>{formatShortDate(op.travelDates?.start)}</strong>
-            </p>
-          </div>
+    <div className="mb-page">
+      <style dangerouslySetInnerHTML={{ __html: SCOPED_CSS }} />
 
-          <div className="bg-white/10 backdrop-blur-xs border border-white/20 rounded-xl px-4 py-3 text-right min-w-[175px]">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#b8f0f8]">
-              {op.pendingAmount > 0 ? "Balance Payable" : "Total Value"}
-            </p>
-            <p className="text-2xl font-extrabold text-white mt-0.5">
-              {formatINR(op.pendingAmount > 0 ? op.pendingAmount : op.sellingPrice)}
-            </p>
-            <p className="text-[11px] text-[#d8f6fa] mt-0.5">
-              Total: {formatINR(op.sellingPrice)} · Paid: {formatINR(op.totalPaid)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
+      <div className="mb-container">
         {toast && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 text-sm font-semibold flex items-center justify-between">
+          <div className="mb-toast">
             <span>{toast}</span>
-            <button onClick={() => setToast(null)} className="text-xs underline">
+            <button onClick={() => setToast(null)} style={{ background: "none", border: "none", color: "#065f46", fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>
               Dismiss
             </button>
           </div>
         )}
 
-        {/* Hero & Gallery Media */}
-        {(op.microMeta?.heroImage || (op.microMeta?.galleryImages && op.microMeta.galleryImages.length > 0)) && (
-          <section className="space-y-3">
-            {op.microMeta?.heroImage && (
-              <div className="rounded-2xl overflow-hidden border border-[#d4ecf0] shadow-xs bg-white">
-                <img
-                  src={op.microMeta.heroImage}
-                  alt={op.microMeta?.title || "Trip cover"}
-                  className="w-full h-56 sm:h-72 object-cover"
-                />
-              </div>
-            )}
-            {op.microMeta?.galleryImages && op.microMeta.galleryImages.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {op.microMeta.galleryImages.map((imgUrl, gIdx) => (
-                  <div key={gIdx} className="rounded-xl overflow-hidden border border-[#d4ecf0] bg-white h-28">
-                    <img src={imgUrl} alt={`Gallery ${gIdx + 1}`} className="w-full h-full object-cover" />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Travellers Roster */}
-        {travellers.length > 0 && (
-          <section className="bg-white rounded-2xl border border-[#d4ecf0] p-5 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e] mb-3">
-              Guest &amp; Traveller Details ({travellers.length})
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {travellers.map((t, idx) => (
-                <div
-                  key={t.id || idx}
-                  className="rounded-xl bg-[#f7fcfd] border border-[#d4ecf0] px-3.5 py-2.5 text-xs"
-                >
-                  <p className="font-bold text-slate-900">{t.name || `Guest ${idx + 1}`}</p>
-                  <p className="text-slate-500 capitalize mt-0.5">
-                    {t.type || "Adult"}
-                    {t.age ? ` · ${t.age} yrs` : ""}
-                    {t.idNumber ? ` · ID: ${t.idNumber}` : ""}
-                  </p>
-                </div>
-              ))}
+        {/* Branded Hero Header */}
+        <div className="mb-hero-banner">
+          <div style={{ flex: "1 1 340px" }}>
+            <div className="mb-badges">
+              <span className="mb-brand-tag">LetsLive Tours</span>
+              <span className="mb-pill">{isQuote ? "Quotation Proposal" : "Booking Confirmation"}</span>
+              <span className="mb-ref-pill">{op.operationId}</span>
             </div>
-          </section>
-        )}
+            <h1 className="mb-hero-title">{op.microMeta?.title || op.destination || op.operationId}</h1>
+            <p className="mb-hero-sub">
+              Prepared for <strong>{leadName}</strong> · {pax} {pax === 1 ? "Guest" : "Guests"} · Travel Date:{" "}
+              <strong>{formatShortDate(op.travelDates?.start)}</strong>
+            </p>
+          </div>
 
-        {/* Flights Section */}
-        {flights.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
-              Flight Schedule {Object.keys(flightGroups).length > 1 ? "& Options" : ""}
-            </h2>
-            {Object.entries(flightGroups).map(([groupName, groupItems]) => {
-              const grpTotal = groupItems.reduce((s, item) => s + (Number(item.sellingPrice) || 0), 0);
-              return (
-                <div key={groupName} className="bg-white rounded-2xl border border-[#d4ecf0] overflow-hidden shadow-2xs">
-                  {Object.keys(flightGroups).length > 1 && (
-                    <div className="px-5 py-2.5 bg-[#e6f7fa] border-b border-[#d4ecf0] flex items-center justify-between text-xs font-bold text-[#004d5e]">
-                      <span>{groupName}</span>
-                      <span>Option Fare: {formatINR(grpTotal)}</span>
+          <div className="mb-hero-price-box">
+            <div className="mb-hero-price-label">{op.pendingAmount > 0 ? "Balance Payable" : "Total Value"}</div>
+            <div className="mb-hero-price-val">{formatINR(op.pendingAmount > 0 ? op.pendingAmount : op.sellingPrice)}</div>
+            <div className="mb-hero-price-meta">
+              Total: {formatINR(op.sellingPrice)} · Paid: {formatINR(op.totalPaid)}
+            </div>
+          </div>
+        </div>
+
+        {/* 2-Column Layout */}
+        <div className="mb-layout">
+          <div className="mb-col-main">
+            {/* Hero & Gallery Media */}
+            {(op.microMeta?.heroImage || (op.microMeta?.galleryImages && op.microMeta.galleryImages.length > 0)) && (
+              <div>
+                {op.microMeta?.heroImage && (
+                  <div className="mb-hero-img-wrap">
+                    <img src={op.microMeta.heroImage} alt={op.microMeta?.title || "Trip cover"} />
+                  </div>
+                )}
+                {op.microMeta?.galleryImages && op.microMeta.galleryImages.length > 0 && (
+                  <div className="mb-gal-grid">
+                    {op.microMeta.galleryImages.map((imgUrl, gIdx) => (
+                      <div key={gIdx} className="mb-gal-item">
+                        <img src={imgUrl} alt={`Gallery ${gIdx + 1}`} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Travellers Roster */}
+            {travellers.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Guest &amp; Traveller Details ({travellers.length})</h2>
+                <div className="mb-trav-grid">
+                  {travellers.map((t, idx) => (
+                    <div key={t.id || idx} className="mb-trav-box">
+                      <p className="mb-trav-name">{t.name || `Guest ${idx + 1}`}</p>
+                      <p className="mb-trav-meta">
+                        {t.type || "Adult"}
+                        {t.age ? ` · ${t.age} yrs` : ""}
+                        {t.idNumber ? ` · ID: ${t.idNumber}` : ""}
+                      </p>
                     </div>
-                  )}
-                  <div className="divide-y divide-slate-100">
-                    {groupItems.map((fl) => {
-                      const d = fl.details || {};
-                      const leg = (fl.legs && fl.legs[0]) || {};
-                      const from = d.from || leg.from || "—";
-                      const to = d.to || leg.to || "—";
-                      const airline = d.airline || fl.airline || leg.airline || "Airline";
-                      const flightNo = d.flightNumber || fl.flightNumber || leg.flightNumber || "";
-                      const pnr = d.pnr || fl.pnr || fl.referenceCode || "";
-                      const schedule = d.schedule || `${leg.departureTime || ""} → ${leg.arrivalTime || ""}`.trim();
-                      return (
-                        <div key={fl._id} className="p-5 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-3">
-                              {fl.logoUrl && (
-                                <img
-                                  src={fl.logoUrl}
-                                  alt={airline}
-                                  className="w-8 h-8 rounded-lg object-contain border border-slate-200 bg-white p-0.5"
-                                />
-                              )}
-                              <div>
-                                <p className="text-sm font-bold text-slate-900">
-                                  {airline} {flightNo}
-                                </p>
-                                <p className="text-xs text-slate-500">
-                                  {formatShortDate(fl.serviceDate || leg.date)} · {d.stops || "Flight"}
-                                  {d.duration ? ` · ${d.duration}` : ""}
-                                </p>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Flights Section */}
+            {flights.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">
+                  Flight Schedule {Object.keys(flightGroups).length > 1 ? "& Options" : ""}
+                </h2>
+                <div className="mb-item-stack">
+                  {Object.entries(flightGroups).map(([groupName, groupItems]) => {
+                    const grpTotal = groupItems.reduce((s, item) => s + (Number(item.sellingPrice) || 0), 0);
+                    return (
+                      <div key={groupName} style={{ border: "1px solid #d4ecf0", borderRadius: "14px", overflow: "hidden" }}>
+                        {Object.keys(flightGroups).length > 1 && (
+                          <div className="mb-opt-header">
+                            <span>{groupName}</span>
+                            <span>Option Fare: {formatINR(grpTotal)}</span>
+                          </div>
+                        )}
+                        <div style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "14px", background: "#f8fcfd" }}>
+                          {groupItems.map((fl) => {
+                            const d = fl.details || {};
+                            const leg = (fl.legs && fl.legs[0]) || {};
+                            const from = d.from || leg.from || "—";
+                            const to = d.to || leg.to || "—";
+                            const airline = d.airline || fl.airline || leg.airline || "Airline";
+                            const flightNo = d.flightNumber || fl.flightNumber || leg.flightNumber || "";
+                            const pnr = d.pnr || fl.pnr || fl.referenceCode || "";
+                            const schedule = d.schedule || `${leg.departureTime || ""} → ${leg.arrivalTime || ""}`.trim();
+                            return (
+                              <div key={fl._id} style={{ background: "#ffffff", border: "1px solid #e4f2f4", borderRadius: "12px", padding: "14px" }}>
+                                <div className="mb-item-head">
+                                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                                    {fl.logoUrl && <img src={fl.logoUrl} alt={airline} className="mb-airline-logo" />}
+                                    <div>
+                                      <p className="mb-item-title">{airline} {flightNo}</p>
+                                      <p className="mb-item-sub">
+                                        {formatShortDate(fl.serviceDate || leg.date)} · {d.stops || "Flight"}
+                                        {d.duration ? ` · ${d.duration}` : ""}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {pnr && <span className="mb-ref-chip">PNR: {pnr}</span>}
+                                </div>
+
+                                <div className="mb-specs-grid">
+                                  <div>
+                                    <span className="mb-spec-label">Route</span>
+                                    <span className="mb-spec-val">{from} → {to}</span>
+                                  </div>
+                                  <div>
+                                    <span className="mb-spec-label">Timing</span>
+                                    <span className="mb-spec-val">{schedule || "As per e-ticket"}</span>
+                                  </div>
+                                  <div>
+                                    <span className="mb-spec-label">Baggage &amp; Fare</span>
+                                    <span className="mb-spec-val">
+                                      {[d.baggage, d.cabinClass, d.fareRule].filter(Boolean).join(" · ") || "Standard"}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {d.layover && (
+                                  <p style={{ marginTop: "10px", fontSize: "12px", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "8px 12px" }}>
+                                    Layover: {d.layover}
+                                  </p>
+                                )}
+
+                                {Array.isArray(d.points) && d.points.length > 0 && (
+                                  <ul className="mb-ul">
+                                    {d.points.map((pt: string, pIdx: number) => <li key={pIdx}>{pt}</li>)}
+                                  </ul>
+                                )}
                               </div>
-                            </div>
-                            {pnr && (
-                              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-[#f0f9fb] text-[#00697e] border border-[#cde8ed]">
-                                PNR: {pnr}
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Trains & Ground Transfers */}
+            {(trains.length > 0 || groundTransports.length > 0) && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Trains, Transfers, Bus &amp; Ferry</h2>
+                <div className="mb-item-stack">
+                  {[...trains, ...groundTransports].map((tr) => {
+                    const d = tr.details || {};
+                    const leg = (tr.legs && tr.legs[0]) || {};
+                    const transferLegs: any[] = Array.isArray(d.legs) && d.legs.length > 0 ? d.legs : [];
+                    return (
+                      <div key={tr._id} className="mb-item-card">
+                        <div className="mb-item-head">
+                          <div>
+                            <p className="mb-item-title">{d.title || tr.title}</p>
+                            <p className="mb-item-sub">
+                              {formatShortDate(tr.serviceDate || leg.date)}
+                              {!transferLegs.length ? ` · ${(d.from || d.pickup || leg.from || "—")} → ${(d.to || d.drop || leg.to || "—")}` : ""}
+                            </p>
+                          </div>
+                          {(d.pnr || tr.referenceCode) && (
+                            <span className="mb-ref-chip">Ref: {d.pnr || tr.referenceCode}</span>
+                          )}
+                        </div>
+
+                        {transferLegs.length > 0 && (
+                          <div>
+                            {transferLegs.map((tl, lIdx) => (
+                              <div key={lIdx} className="mb-leg-box">
+                                <strong>{lIdx + 1}. {tl.from || "Pickup"} → {tl.to || "Drop"}</strong>
+                                {tl.transferType ? ` · ${tl.transferType}` : ""}
+                                {tl.vehicleType ? ` (${tl.vehicleType})` : ""}
+                                {Array.isArray(tl.stops) && tl.stops.length > 0 && (
+                                  <div style={{ fontSize: "12px", color: "#4a7a85", marginTop: "3px" }}>
+                                    Stops: {tl.stops.join(" → ")}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {(d.coachBerth || d.travelClass || d.vehicleType || d.seatOrTicket) && (
+                          <p style={{ fontSize: "12px", color: "#4a7a85", marginTop: "8px" }}>
+                            {[d.travelClass, d.coachBerth, d.vehicleType, d.seatOrTicket].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
+
+                        {Array.isArray(d.detailPoints) && d.detailPoints.length > 0 && (
+                          <ul className="mb-ul">
+                            {d.detailPoints.map((pt: string, pIdx: number) => <li key={pIdx}>{pt}</li>)}
+                          </ul>
+                        )}
+
+                        {Array.isArray(d.images) && d.images.length > 0 && (
+                          <div className="mb-gal-grid">
+                            {d.images.map((imgUrl: string, iIdx: number) => (
+                              <div key={iIdx} className="mb-gal-item">
+                                <img src={imgUrl} alt="Transfer photo" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Accommodations */}
+            {accommodations.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Hotel &amp; Stay Details</h2>
+                <div className="mb-item-stack">
+                  {accommodations.map((acc) => {
+                    const d = acc.details || {};
+                    const roomCats: any[] = Array.isArray(d.roomCategories) ? d.roomCategories : [];
+                    const stayOpts: any[] = d.hasOptions && Array.isArray(d.options) ? d.options : [];
+                    return (
+                      <div key={acc._id} className="mb-item-card">
+                        <div className="mb-item-head">
+                          <div>
+                            <p className="mb-item-title">
+                              {acc.name} {acc.area ? `· ${acc.area}` : ""}
+                            </p>
+                            {d.rating && (
+                              <span style={{ fontSize: "12px", fontWeight: 700, color: "#d97706", display: "inline-block", marginTop: "2px" }}>
+                                ★ {d.rating}
                               </span>
                             )}
                           </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3 text-xs">
-                            <div>
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">Route</span>
-                              <span className="font-semibold text-slate-800">{from} → {to}</span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">Timing</span>
-                              <span className="font-semibold text-slate-800">{schedule || "As per e-ticket"}</span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">Baggage &amp; Fare</span>
-                              <span className="font-semibold text-slate-800">
-                                {[d.baggage, d.cabinClass, d.fareRule].filter(Boolean).join(" · ") || "Standard"}
-                              </span>
-                            </div>
-                          </div>
-
-                          {d.layover && (
-                            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
-                              Layover: {d.layover}
-                            </p>
+                          {acc.confirmationNumber && (
+                            <span className="mb-ref-chip" style={{ color: "#15803d", borderColor: "#bbf7d0", background: "#f0fdf4" }}>
+                              Conf #: {acc.confirmationNumber}
+                            </span>
                           )}
+                        </div>
 
-                          {Array.isArray(d.points) && d.points.length > 0 && (
-                            <ul className="list-disc pl-5 text-xs text-slate-600 space-y-0.5">
-                              {d.points.map((pt: string, pIdx: number) => (
-                                <li key={pIdx}>{pt}</li>
+                        <div className="mb-specs-grid">
+                          <div>
+                            <span className="mb-spec-label">Check-In</span>
+                            <span className="mb-spec-val">{d.checkIn || formatShortDate(acc.checkIn)}</span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Check-Out</span>
+                            <span className="mb-spec-val">
+                              {d.checkOut || formatShortDate(acc.checkOut)}{d.nights ? ` (${d.nights}N)` : ""}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Room &amp; Meal Plan</span>
+                            <span className="mb-spec-val">
+                              {roomCats.length > 0
+                                ? roomCats.map((c) => `${c.rooms}x ${c.roomType}`).join(", ")
+                                : (acc.roomCategory || d.roomCategories || "Standard")}{" "}
+                              · {acc.mealPlan || d.mealPlan || "EP"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {d.showRemarkToCustomer && d.remark && (
+                          <p style={{ marginTop: "10px", fontSize: "13px", background: "#ffffff", border: "1px solid #d4ecf0", borderRadius: "10px", padding: "10px 14px", color: "#1a3a42" }}>
+                            {d.remark}
+                          </p>
+                        )}
+
+                        {stayOpts.length > 0 && (
+                          <div style={{ marginTop: "14px" }}>
+                            <p style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#004d5e", marginBottom: "8px" }}>
+                              Available Hotel Options
+                            </p>
+                            <div className="mb-opt-grid">
+                              {stayOpts.map((opt: any, oIdx: number) => (
+                                <div key={opt.optionId || oIdx} className="mb-opt-card">
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                                    <strong style={{ fontSize: "13px", color: "#0a1a1f" }}>{opt.name || "Hotel Option"}</strong>
+                                    <span style={{ fontSize: "12px", fontWeight: 700, color: opt.isDefault ? "#15803d" : "#007a96" }}>
+                                      {opt.isDefault ? "Base Included" : `+${formatINR(opt.priceDifference || 0)}`}
+                                    </span>
+                                  </div>
+                                  <p style={{ fontSize: "12px", color: "#4a7a85", margin: 0 }}>
+                                    {[opt.roomType, opt.rating].filter(Boolean).join(" · ")}
+                                  </p>
+                                  {opt.remark && <p style={{ fontSize: "12px", color: "#1a3a42", marginTop: "6px" }}>{opt.remark}</p>}
+                                </div>
                               ))}
-                            </ul>
+                            </div>
+                          </div>
+                        )}
+
+                        {Array.isArray(d.images) && d.images.length > 0 && (
+                          <div className="mb-gal-grid">
+                            {d.images.map((imgUrl: string, iIdx: number) => (
+                              <div key={iIdx} className="mb-gal-item">
+                                <img src={imgUrl} alt="Hotel photo" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Activities */}
+            {activities.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Activities &amp; Sightseeing</h2>
+                <div className="mb-item-stack">
+                  {activities.map((act) => {
+                    const d = act.details || {};
+                    const actItems: any[] = Array.isArray(d.activityItems) ? d.activityItems : [];
+                    const incList: string[] = Array.isArray(d.inclusionsList) ? d.inclusionsList : [];
+                    return (
+                      <div key={act._id} className="mb-item-card">
+                        <div className="mb-item-head">
+                          <div>
+                            <p className="mb-item-title">{act.title}</p>
+                            <p className="mb-item-sub">
+                              {formatShortDate(d.date || act.date)} {d.timeSlot ? `· ${d.timeSlot}` : ""}{" "}
+                              {d.venue ? `· ${d.venue}` : ""}
+                            </p>
+                          </div>
+                          {act.referenceCode && <span className="mb-ref-chip">Pass: {act.referenceCode}</span>}
+                        </div>
+
+                        {actItems.length > 0 && (
+                          <div className="mb-act-items-grid">
+                            {actItems.map((item, idx2) => {
+                              const thumb = item.image || (Array.isArray(item.images) && item.images[0]);
+                              return (
+                                <div key={idx2} className="mb-act-item">
+                                  {thumb && <img src={thumb} alt={item.title} className="mb-act-thumb" />}
+                                  <div>
+                                    <p style={{ fontSize: "13px", fontWeight: 700, color: "#0a1a1f", margin: "0 0 4px 0" }}>{item.title}</p>
+                                    {item.description && <p style={{ fontSize: "12px", color: "#4a7a85", margin: 0 }}>{item.description}</p>}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {incList.length > 0 ? (
+                          <ul className="mb-ul">
+                            {incList.map((pt, iIdx) => <li key={iIdx}>{pt}</li>)}
+                          </ul>
+                        ) : (d.inclusions || act.description) ? (
+                          <p style={{ fontSize: "13px", color: "#4a7a85", marginTop: "8px" }}>{d.inclusions || act.description}</p>
+                        ) : null}
+
+                        {Array.isArray(d.images) && d.images.length > 0 && (
+                          <div className="mb-gal-grid">
+                            {d.images.map((imgUrl: string, iIdx: number) => (
+                              <div key={iIdx} className="mb-gal-item">
+                                <img src={imgUrl} alt="Activity photo" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Highlights, Inclusions, Exclusions & Policies */}
+            {((op.microMeta?.highlights && op.microMeta.highlights.length > 0) ||
+              (op.microMeta?.inclusions && op.microMeta.inclusions.length > 0) ||
+              (op.microMeta?.exclusions && op.microMeta.exclusions.length > 0) ||
+              (op.microMeta?.policies && op.microMeta.policies.length > 0)) && (
+              <div className="mb-info-grid">
+                {op.microMeta?.highlights && op.microMeta.highlights.length > 0 && (
+                  <div className="mb-card">
+                    <h3 className="mb-section-title">Key Highlights</h3>
+                    <ul className="mb-ul">
+                      {op.microMeta.highlights.map((item, i) => <li key={i}>{item}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {op.microMeta?.inclusions && op.microMeta.inclusions.length > 0 && (
+                  <div className="mb-card" style={{ borderColor: "#bbf7d0" }}>
+                    <h3 className="mb-section-title" style={{ color: "#15803d" }}>Inclusions</h3>
+                    <ul className="mb-ul">
+                      {op.microMeta.inclusions.map((item, i) => <li key={i}>{item}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {op.microMeta?.exclusions && op.microMeta.exclusions.length > 0 && (
+                  <div className="mb-card" style={{ borderColor: "#fecdd3" }}>
+                    <h3 className="mb-section-title" style={{ color: "#be123c" }}>Exclusions</h3>
+                    <ul className="mb-ul">
+                      {op.microMeta.exclusions.map((item, i) => <li key={i}>{item}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {op.microMeta?.policies && op.microMeta.policies.length > 0 && (
+                  <div className="mb-card" style={{ borderColor: "#fde68a" }}>
+                    <h3 className="mb-section-title" style={{ color: "#92400e" }}>Fare &amp; Cancellation Policies</h3>
+                    <ul className="mb-ul">
+                      {op.microMeta.policies.map((item, i) => <li key={i}>{item}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {op.microMeta?.notes && (
+              <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "16px", padding: "16px 20px", fontSize: "13px", color: "#78350f" }}>
+                <strong style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                  Important Notes
+                </strong>
+                {op.microMeta.notes}
+              </div>
+            )}
+          </div>
+
+          {/* Right Sticky Payment Sidebar */}
+          <div className="mb-col-side">
+            <section className="mb-card">
+              <h2 className="mb-section-title">Payment Summary &amp; Checkout</h2>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px", fontSize: "13px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#4a7a85" }}>
+                  <span>Total Amount</span>
+                  <strong style={{ color: "#0a1a1f" }}>{formatINR(op.sellingPrice)}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#4a7a85" }}>
+                  <span>Total Paid</span>
+                  <strong style={{ color: "#15803d" }}>{formatINR(op.totalPaid)}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "8px", borderTop: "1px solid #e7f4f6", fontSize: "15px" }}>
+                  <strong style={{ color: "#004d5e" }}>Balance Due</strong>
+                  <strong style={{ color: op.pendingAmount > 0 ? "#d97706" : "#15803d" }}>{formatINR(op.pendingAmount)}</strong>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                {customerPayments.map((cp) => {
+                  const due = Math.max(0, (cp.amount || 0) - (cp.paidAmount || 0));
+                  const isPaid = cp.status === "paid" || due <= 0;
+                  return (
+                    <div key={cp._id} className="mb-pay-row">
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
+                        <div>
+                          <p style={{ fontSize: "14px", fontWeight: 700, color: "#0a1a1f", margin: 0 }}>{cp.milestone}</p>
+                          <p style={{ fontSize: "12px", color: "#4a7a85", marginTop: "4px" }}>
+                            Amount: {formatINR(cp.amount)} · Paid: {formatINR(cp.paidAmount)}
+                            {due > 0 ? ` · Due: ${formatINR(due)}` : ""}
+                          </p>
+                          {cp.dueDate && (
+                            <p style={{ fontSize: "11px", color: "#6b8f96", marginTop: "2px" }}>
+                              Due Date: {formatShortDate(cp.dueDate)}
+                            </p>
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        )}
+                        {isPaid && <span className="mb-status-paid">Paid</span>}
+                        {!isPaid && cp.financeStatus === "pending_approval" && (
+                          <span className="mb-status-pending">Under Verification</span>
+                        )}
+                      </div>
 
-        {/* Trains & Ground Transfers */}
-        {(trains.length > 0 || groundTransports.length > 0) && (
-          <section className="bg-white rounded-2xl border border-[#d4ecf0] p-5 space-y-3 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
-              Trains, Transfers, Bus &amp; Ferry
-            </h2>
-            <div className="space-y-3">
-              {[...trains, ...groundTransports].map((tr) => {
-                const d = tr.details || {};
-                const leg = (tr.legs && tr.legs[0]) || {};
-                const transferLegs: any[] = Array.isArray(d.legs) && d.legs.length > 0 ? d.legs : [];
-                return (
-                  <div key={tr._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-4 text-xs space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-bold text-slate-900 text-sm">{d.title || tr.title}</p>
-                      {(d.pnr || tr.referenceCode) && (
-                        <span className="font-mono text-[11px] font-bold text-[#00697e] bg-white px-2 py-0.5 rounded border border-[#cde8ed]">
-                          Ref: {d.pnr || tr.referenceCode}
-                        </span>
+                      {!isPaid && cp.financeStatus !== "pending_approval" && (
+                        <button
+                          type="button"
+                          onClick={() => handlePayInstallment(cp)}
+                          disabled={payingId === cp._id}
+                          className="mb-pay-btn"
+                        >
+                          {payingId === cp._id ? "Opening Razorpay..." : `Pay ${formatINR(due)} Now`}
+                        </button>
                       )}
                     </div>
-                    {transferLegs.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {transferLegs.map((tl, lIdx) => (
-                          <div key={lIdx} className="bg-white rounded-lg border border-slate-200/80 px-3 py-2">
-                            <p className="font-semibold text-slate-800">
-                              {lIdx + 1}. {tl.from || "Pickup"} → {tl.to || "Drop"}
-                              {tl.transferType ? ` · ${tl.transferType}` : ""}
-                              {tl.vehicleType ? ` (${tl.vehicleType})` : ""}
-                            </p>
-                            {Array.isArray(tl.stops) && tl.stops.length > 0 && (
-                              <p className="text-[11px] text-slate-500 mt-0.5">Stops: {tl.stops.join(" → ")}</p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-slate-600">
-                        {formatShortDate(tr.serviceDate || leg.date)} ·{" "}
-                        {(d.from || d.pickup || leg.from || "—")} → {(d.to || d.drop || leg.to || "—")}
-                      </p>
-                    )}
-                    {(d.coachBerth || d.travelClass || d.vehicleType || d.seatOrTicket) && (
-                      <p className="text-slate-500">
-                        {[d.travelClass, d.coachBerth, d.vehicleType, d.seatOrTicket].filter(Boolean).join(" · ")}
-                      </p>
-                    )}
-                    {Array.isArray(d.detailPoints) && d.detailPoints.length > 0 && (
-                      <ul className="list-disc pl-5 text-slate-600 space-y-0.5">
-                        {d.detailPoints.map((pt: string, pIdx: number) => <li key={pIdx}>{pt}</li>)}
-                      </ul>
-                    )}
-                    {Array.isArray(d.images) && d.images.length > 0 && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        {d.images.map((imgUrl: string, iIdx: number) => (
-                          <img key={iIdx} src={imgUrl} alt="Transfer photo" className="w-full h-24 object-cover rounded-lg border border-slate-200" />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="mb-support-card">
+              <strong style={{ color: "#004d5e", display: "block", marginBottom: "4px" }}>Need Assistance?</strong>
+              LetsLive Tours Travel Desk<br />
+              Phone / WhatsApp: <strong>+91 77700 88299</strong><br />
+              Email: <strong>info.letslive@gmail.com</strong>
             </div>
-          </section>
-        )}
-
-        {/* Accommodations */}
-        {accommodations.length > 0 && (
-          <section className="bg-white rounded-2xl border border-[#d4ecf0] p-5 space-y-3 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
-              Hotel &amp; Stay Details
-            </h2>
-            <div className="space-y-3">
-              {accommodations.map((acc) => {
-                const d = acc.details || {};
-                const roomCats: any[] = Array.isArray(d.roomCategories) ? d.roomCategories : [];
-                const stayOpts: any[] = d.hasOptions && Array.isArray(d.options) ? d.options : [];
-                return (
-                  <div key={acc._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-4 text-xs space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-slate-900 text-sm">
-                          {acc.name} {acc.area ? `· ${acc.area}` : ""}
-                        </p>
-                        {d.rating && <span className="text-[11px] font-semibold text-amber-600">{d.rating}</span>}
-                      </div>
-                      {acc.confirmationNumber && (
-                        <span className="font-mono text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          Conf #: {acc.confirmationNumber}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-600">
-                      Check-In: <strong>{d.checkIn || formatShortDate(acc.checkIn)}</strong> · Check-Out:{" "}
-                      <strong>{d.checkOut || formatShortDate(acc.checkOut)}</strong>
-                      {d.nights ? ` (${d.nights} Nights)` : ""}
-                    </p>
-                    <p className="text-slate-500">
-                      {roomCats.length > 0
-                        ? roomCats.map((c) => `${c.rooms}x ${c.roomType}`).join(" · ")
-                        : (acc.roomCategory || d.roomCategories || "Standard Room")}{" "}
-                      · {acc.mealPlan || d.mealPlan || "EP"}
-                    </p>
-                    {d.showRemarkToCustomer && d.remark && (
-                      <p className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700">
-                        {d.remark}
-                      </p>
-                    )}
-                    {stayOpts.length > 0 && (
-                      <div className="pt-2 space-y-1.5">
-                        <p className="text-[11px] font-bold uppercase text-[#004d5e]">Available Hotel Options</p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {stayOpts.map((opt: any, oIdx: number) => (
-                            <div key={opt.optionId || oIdx} className="bg-white border border-[#cde8ed] rounded-lg p-2.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-900">{opt.name || "Hotel Option"}</span>
-                                <span className={`font-bold ${opt.isDefault ? "text-emerald-700" : "text-[#00697e]"}`}>
-                                  {opt.isDefault ? "Base Included" : `+${formatINR(opt.priceDifference || 0)}`}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-500 mt-0.5">
-                                {[opt.roomType, opt.rating].filter(Boolean).join(" · ")}
-                              </p>
-                              {opt.remark && <p className="text-[11px] text-slate-600 mt-1">{opt.remark}</p>}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {Array.isArray(d.images) && d.images.length > 0 && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        {d.images.map((imgUrl: string, iIdx: number) => (
-                          <img key={iIdx} src={imgUrl} alt="Hotel photo" className="w-full h-24 object-cover rounded-lg border border-slate-200" />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* Activities */}
-        {activities.length > 0 && (
-          <section className="bg-white rounded-2xl border border-[#d4ecf0] p-5 space-y-3 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
-              Activities &amp; Sightseeing
-            </h2>
-            <div className="space-y-3">
-              {activities.map((act) => {
-                const d = act.details || {};
-                const actItems: any[] = Array.isArray(d.activityItems) ? d.activityItems : [];
-                const incList: string[] = Array.isArray(d.inclusionsList) ? d.inclusionsList : [];
-                return (
-                  <div key={act._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-4 text-xs space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-bold text-slate-900 text-sm">{act.title}</p>
-                      {act.referenceCode && (
-                        <span className="font-mono text-[11px] font-bold text-[#00697e] bg-white px-2 py-0.5 rounded border border-[#cde8ed]">
-                          Pass: {act.referenceCode}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-600">
-                      {d.date || formatShortDate(act.date)} {d.timeSlot ? `· ${d.timeSlot}` : ""}{" "}
-                      {d.venue ? `· ${d.venue}` : ""}
-                    </p>
-                    {actItems.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {actItems.map((item, idx2) => {
-                          const thumb = item.image || (Array.isArray(item.images) && item.images[0]);
-                          return (
-                            <div key={idx2} className="bg-white rounded-lg border border-slate-200 p-2.5 flex items-start gap-2.5">
-                              {thumb && (
-                                <img src={thumb} alt={item.title} className="w-16 h-16 rounded-md object-cover shrink-0 border border-slate-100" />
-                              )}
-                              <div>
-                                <p className="font-bold text-slate-900">{item.title}</p>
-                                {item.description && <p className="text-slate-500 mt-0.5">{item.description}</p>}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {incList.length > 0 ? (
-                      <ul className="list-disc pl-5 text-slate-600 space-y-0.5">
-                        {incList.map((pt, iIdx) => <li key={iIdx}>{pt}</li>)}
-                      </ul>
-                    ) : (d.inclusions || act.description) ? (
-                      <p className="text-slate-500">{d.inclusions || act.description}</p>
-                    ) : null}
-                    {Array.isArray(d.images) && d.images.length > 0 && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        {d.images.map((imgUrl: string, iIdx: number) => (
-                          <img key={iIdx} src={imgUrl} alt="Activity photo" className="w-full h-24 object-cover rounded-lg border border-slate-200" />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* Highlights, Inclusions, Exclusions & Policies */}
-        {((op.microMeta?.highlights && op.microMeta.highlights.length > 0) ||
-          (op.microMeta?.inclusions && op.microMeta.inclusions.length > 0) ||
-          (op.microMeta?.exclusions && op.microMeta.exclusions.length > 0) ||
-          (op.microMeta?.policies && op.microMeta.policies.length > 0)) && (
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {op.microMeta?.highlights && op.microMeta.highlights.length > 0 && (
-              <div className="bg-white rounded-2xl border border-[#d4ecf0] p-5 text-xs space-y-2 shadow-2xs">
-                <h3 className="font-extrabold uppercase tracking-wider text-[#004d5e]">Key Highlights</h3>
-                <ul className="list-disc pl-5 text-slate-700 space-y-1">
-                  {op.microMeta.highlights.map((item, i) => <li key={i}>{item}</li>)}
-                </ul>
-              </div>
-            )}
-            {op.microMeta?.inclusions && op.microMeta.inclusions.length > 0 && (
-              <div className="bg-white rounded-2xl border border-emerald-200 p-5 text-xs space-y-2 shadow-2xs">
-                <h3 className="font-extrabold uppercase tracking-wider text-emerald-700">Inclusions</h3>
-                <ul className="list-disc pl-5 text-slate-700 space-y-1">
-                  {op.microMeta.inclusions.map((item, i) => <li key={i}>{item}</li>)}
-                </ul>
-              </div>
-            )}
-            {op.microMeta?.exclusions && op.microMeta.exclusions.length > 0 && (
-              <div className="bg-white rounded-2xl border border-rose-200 p-5 text-xs space-y-2 shadow-2xs">
-                <h3 className="font-extrabold uppercase tracking-wider text-rose-700">Exclusions</h3>
-                <ul className="list-disc pl-5 text-slate-700 space-y-1">
-                  {op.microMeta.exclusions.map((item, i) => <li key={i}>{item}</li>)}
-                </ul>
-              </div>
-            )}
-            {op.microMeta?.policies && op.microMeta.policies.length > 0 && (
-              <div className="bg-white rounded-2xl border border-amber-200 p-5 text-xs space-y-2 shadow-2xs">
-                <h3 className="font-extrabold uppercase tracking-wider text-amber-800">Fare &amp; Cancellation Policies</h3>
-                <ul className="list-disc pl-5 text-slate-700 space-y-1">
-                  {op.microMeta.policies.map((item, i) => <li key={i}>{item}</li>)}
-                </ul>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Payment Schedule & Online Razorpay Checkout */}
-        <section className="bg-white rounded-2xl border border-[#d4ecf0] p-5 space-y-4 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
-              Payment Summary &amp; Online Checkout
-            </h2>
-            <span className="text-xs font-bold text-slate-700">
-              Total Billed: {formatINR(op.sellingPrice)} · Paid: {formatINR(op.totalPaid)} · Due:{" "}
-              <span className={op.pendingAmount > 0 ? "text-amber-700" : "text-emerald-700"}>
-                {formatINR(op.pendingAmount)}
-              </span>
-            </span>
           </div>
-
-          <div className="space-y-2.5">
-            {customerPayments.map((cp) => {
-              const due = Math.max(0, (cp.amount || 0) - (cp.paidAmount || 0));
-              const isPaid = cp.status === "paid" || due <= 0;
-              return (
-                <div
-                  key={cp._id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 bg-slate-50/70"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{cp.milestone}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Amount: {formatINR(cp.amount)} · Paid: {formatINR(cp.paidAmount)}
-                      {due > 0 ? ` · Remaining: ${formatINR(due)}` : ""}
-                      {cp.dueDate ? ` · Due: ${formatShortDate(cp.dueDate)}` : ""}
-                    </p>
-                  </div>
-                  <div>
-                    {isPaid ? (
-                      <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
-                        Paid
-                      </span>
-                    ) : cp.financeStatus === "pending_approval" ? (
-                      <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                        Payment Under Verification
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handlePayInstallment(cp)}
-                        disabled={payingId === cp._id}
-                        className="px-4 py-2 rounded-xl bg-[#00AECC] hover:bg-[#0094b0] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
-                      >
-                        {payingId === cp._id ? "Opening Razorpay..." : `Pay ${formatINR(due)} Now`}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {op.microMeta?.notes && (
-          <section className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900">
-            <strong className="uppercase tracking-wider text-[10px] block mb-1">Important Notes</strong>
-            {op.microMeta.notes}
-          </section>
-        )}
-
-        <footer className="text-center text-xs text-slate-500 pt-2">
-          LetsLive Tours · Support: +91 77700 88299 · info.letslive@gmail.com · www.letslivetours.com
-        </footer>
+        </div>
       </div>
     </div>
   );
