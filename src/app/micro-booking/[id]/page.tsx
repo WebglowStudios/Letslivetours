@@ -25,6 +25,12 @@ interface PublicMicroResponse {
       travellers?: Array<{ id?: string; name?: string; type?: string; age?: number; idNumber?: string }>;
       placeOfSupply?: string;
       notes?: string;
+      heroImage?: string;
+      galleryImages?: string[];
+      highlights?: string[];
+      inclusions?: string[];
+      exclusions?: string[];
+      policies?: string[];
     };
     createdAt?: string;
   };
@@ -259,6 +265,30 @@ function PublicMicroBookingContent() {
           </div>
         )}
 
+        {/* Hero & Gallery Media */}
+        {(op.microMeta?.heroImage || (op.microMeta?.galleryImages && op.microMeta.galleryImages.length > 0)) && (
+          <section className="space-y-3">
+            {op.microMeta?.heroImage && (
+              <div className="rounded-2xl overflow-hidden border border-[#d4ecf0] shadow-xs bg-white">
+                <img
+                  src={op.microMeta.heroImage}
+                  alt={op.microMeta?.title || "Trip cover"}
+                  className="w-full h-56 sm:h-72 object-cover"
+                />
+              </div>
+            )}
+            {op.microMeta?.galleryImages && op.microMeta.galleryImages.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {op.microMeta.galleryImages.map((imgUrl, gIdx) => (
+                  <div key={gIdx} className="rounded-xl overflow-hidden border border-[#d4ecf0] bg-white h-28">
+                    <img src={imgUrl} alt={`Gallery ${gIdx + 1}`} className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Travellers Roster */}
         {travellers.length > 0 && (
           <section className="bg-white rounded-2xl border border-[#d4ecf0] p-5 shadow-2xs">
@@ -359,6 +389,14 @@ function PublicMicroBookingContent() {
                               Layover: {d.layover}
                             </p>
                           )}
+
+                          {Array.isArray(d.points) && d.points.length > 0 && (
+                            <ul className="list-disc pl-5 text-xs text-slate-600 space-y-0.5">
+                              {d.points.map((pt: string, pIdx: number) => (
+                                <li key={pIdx}>{pt}</li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                       );
                     })}
@@ -375,28 +413,58 @@ function PublicMicroBookingContent() {
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
               Trains, Transfers, Bus &amp; Ferry
             </h2>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {[...trains, ...groundTransports].map((tr) => {
                 const d = tr.details || {};
                 const leg = (tr.legs && tr.legs[0]) || {};
+                const transferLegs: any[] = Array.isArray(d.legs) && d.legs.length > 0 ? d.legs : [];
                 return (
-                  <div key={tr._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-3.5 text-xs space-y-1">
+                  <div key={tr._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-4 text-xs space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-bold text-slate-900">{tr.title}</p>
+                      <p className="font-bold text-slate-900 text-sm">{d.title || tr.title}</p>
                       {(d.pnr || tr.referenceCode) && (
                         <span className="font-mono text-[11px] font-bold text-[#00697e] bg-white px-2 py-0.5 rounded border border-[#cde8ed]">
                           Ref: {d.pnr || tr.referenceCode}
                         </span>
                       )}
                     </div>
-                    <p className="text-slate-600">
-                      {formatShortDate(tr.serviceDate || leg.date)} ·{" "}
-                      {(d.from || d.pickup || leg.from || "—")} → {(d.to || d.drop || leg.to || "—")}
-                    </p>
+                    {transferLegs.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {transferLegs.map((tl, lIdx) => (
+                          <div key={lIdx} className="bg-white rounded-lg border border-slate-200/80 px-3 py-2">
+                            <p className="font-semibold text-slate-800">
+                              {lIdx + 1}. {tl.from || "Pickup"} → {tl.to || "Drop"}
+                              {tl.transferType ? ` · ${tl.transferType}` : ""}
+                              {tl.vehicleType ? ` (${tl.vehicleType})` : ""}
+                            </p>
+                            {Array.isArray(tl.stops) && tl.stops.length > 0 && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">Stops: {tl.stops.join(" → ")}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-600">
+                        {formatShortDate(tr.serviceDate || leg.date)} ·{" "}
+                        {(d.from || d.pickup || leg.from || "—")} → {(d.to || d.drop || leg.to || "—")}
+                      </p>
+                    )}
                     {(d.coachBerth || d.travelClass || d.vehicleType || d.seatOrTicket) && (
                       <p className="text-slate-500">
                         {[d.travelClass, d.coachBerth, d.vehicleType, d.seatOrTicket].filter(Boolean).join(" · ")}
                       </p>
+                    )}
+                    {Array.isArray(d.detailPoints) && d.detailPoints.length > 0 && (
+                      <ul className="list-disc pl-5 text-slate-600 space-y-0.5">
+                        {d.detailPoints.map((pt: string, pIdx: number) => <li key={pIdx}>{pt}</li>)}
+                      </ul>
+                    )}
+                    {Array.isArray(d.images) && d.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        {d.images.map((imgUrl: string, iIdx: number) => (
+                          <img key={iIdx} src={imgUrl} alt="Transfer photo" className="w-full h-24 object-cover rounded-lg border border-slate-200" />
+                        ))}
+                      </div>
                     )}
                   </div>
                 );
@@ -411,15 +479,20 @@ function PublicMicroBookingContent() {
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
               Hotel &amp; Stay Details
             </h2>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {accommodations.map((acc) => {
                 const d = acc.details || {};
+                const roomCats: any[] = Array.isArray(d.roomCategories) ? d.roomCategories : [];
+                const stayOpts: any[] = d.hasOptions && Array.isArray(d.options) ? d.options : [];
                 return (
-                  <div key={acc._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-3.5 text-xs space-y-1">
+                  <div key={acc._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-4 text-xs space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-bold text-slate-900">
-                        {acc.name} {acc.area ? `· ${acc.area}` : ""}
-                      </p>
+                      <div>
+                        <p className="font-bold text-slate-900 text-sm">
+                          {acc.name} {acc.area ? `· ${acc.area}` : ""}
+                        </p>
+                        {d.rating && <span className="text-[11px] font-semibold text-amber-600">{d.rating}</span>}
+                      </div>
                       {acc.confirmationNumber && (
                         <span className="font-mono text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                           Conf #: {acc.confirmationNumber}
@@ -429,10 +502,47 @@ function PublicMicroBookingContent() {
                     <p className="text-slate-600">
                       Check-In: <strong>{d.checkIn || formatShortDate(acc.checkIn)}</strong> · Check-Out:{" "}
                       <strong>{d.checkOut || formatShortDate(acc.checkOut)}</strong>
+                      {d.nights ? ` (${d.nights} Nights)` : ""}
                     </p>
                     <p className="text-slate-500">
-                      {acc.roomCategory || d.roomCategories || "Standard Room"} · {acc.mealPlan || d.mealPlan || "EP"}
+                      {roomCats.length > 0
+                        ? roomCats.map((c) => `${c.rooms}x ${c.roomType}`).join(" · ")
+                        : (acc.roomCategory || d.roomCategories || "Standard Room")}{" "}
+                      · {acc.mealPlan || d.mealPlan || "EP"}
                     </p>
+                    {d.showRemarkToCustomer && d.remark && (
+                      <p className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700">
+                        {d.remark}
+                      </p>
+                    )}
+                    {stayOpts.length > 0 && (
+                      <div className="pt-2 space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase text-[#004d5e]">Available Hotel Options</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {stayOpts.map((opt: any, oIdx: number) => (
+                            <div key={opt.optionId || oIdx} className="bg-white border border-[#cde8ed] rounded-lg p-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900">{opt.name || "Hotel Option"}</span>
+                                <span className={`font-bold ${opt.isDefault ? "text-emerald-700" : "text-[#00697e]"}`}>
+                                  {opt.isDefault ? "Base Included" : `+${formatINR(opt.priceDifference || 0)}`}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {[opt.roomType, opt.rating].filter(Boolean).join(" · ")}
+                              </p>
+                              {opt.remark && <p className="text-[11px] text-slate-600 mt-1">{opt.remark}</p>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {Array.isArray(d.images) && d.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        {d.images.map((imgUrl: string, iIdx: number) => (
+                          <img key={iIdx} src={imgUrl} alt="Hotel photo" className="w-full h-24 object-cover rounded-lg border border-slate-200" />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -446,13 +556,15 @@ function PublicMicroBookingContent() {
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e]">
               Activities &amp; Sightseeing
             </h2>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {activities.map((act) => {
                 const d = act.details || {};
+                const actItems: any[] = Array.isArray(d.activityItems) ? d.activityItems : [];
+                const incList: string[] = Array.isArray(d.inclusionsList) ? d.inclusionsList : [];
                 return (
-                  <div key={act._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-3.5 text-xs space-y-1">
+                  <div key={act._id} className="rounded-xl bg-[#f8fcfd] border border-[#dceef2] p-4 text-xs space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-bold text-slate-900">{act.title}</p>
+                      <p className="font-bold text-slate-900 text-sm">{act.title}</p>
                       {act.referenceCode && (
                         <span className="font-mono text-[11px] font-bold text-[#00697e] bg-white px-2 py-0.5 rounded border border-[#cde8ed]">
                           Pass: {act.referenceCode}
@@ -463,13 +575,83 @@ function PublicMicroBookingContent() {
                       {d.date || formatShortDate(act.date)} {d.timeSlot ? `· ${d.timeSlot}` : ""}{" "}
                       {d.venue ? `· ${d.venue}` : ""}
                     </p>
-                    {(d.inclusions || act.description) && (
+                    {actItems.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {actItems.map((item, idx2) => {
+                          const thumb = item.image || (Array.isArray(item.images) && item.images[0]);
+                          return (
+                            <div key={idx2} className="bg-white rounded-lg border border-slate-200 p-2.5 flex items-start gap-2.5">
+                              {thumb && (
+                                <img src={thumb} alt={item.title} className="w-16 h-16 rounded-md object-cover shrink-0 border border-slate-100" />
+                              )}
+                              <div>
+                                <p className="font-bold text-slate-900">{item.title}</p>
+                                {item.description && <p className="text-slate-500 mt-0.5">{item.description}</p>}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {incList.length > 0 ? (
+                      <ul className="list-disc pl-5 text-slate-600 space-y-0.5">
+                        {incList.map((pt, iIdx) => <li key={iIdx}>{pt}</li>)}
+                      </ul>
+                    ) : (d.inclusions || act.description) ? (
                       <p className="text-slate-500">{d.inclusions || act.description}</p>
+                    ) : null}
+                    {Array.isArray(d.images) && d.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        {d.images.map((imgUrl: string, iIdx: number) => (
+                          <img key={iIdx} src={imgUrl} alt="Activity photo" className="w-full h-24 object-cover rounded-lg border border-slate-200" />
+                        ))}
+                      </div>
                     )}
                   </div>
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {/* Highlights, Inclusions, Exclusions & Policies */}
+        {((op.microMeta?.highlights && op.microMeta.highlights.length > 0) ||
+          (op.microMeta?.inclusions && op.microMeta.inclusions.length > 0) ||
+          (op.microMeta?.exclusions && op.microMeta.exclusions.length > 0) ||
+          (op.microMeta?.policies && op.microMeta.policies.length > 0)) && (
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {op.microMeta?.highlights && op.microMeta.highlights.length > 0 && (
+              <div className="bg-white rounded-2xl border border-[#d4ecf0] p-5 text-xs space-y-2 shadow-2xs">
+                <h3 className="font-extrabold uppercase tracking-wider text-[#004d5e]">Key Highlights</h3>
+                <ul className="list-disc pl-5 text-slate-700 space-y-1">
+                  {op.microMeta.highlights.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            {op.microMeta?.inclusions && op.microMeta.inclusions.length > 0 && (
+              <div className="bg-white rounded-2xl border border-emerald-200 p-5 text-xs space-y-2 shadow-2xs">
+                <h3 className="font-extrabold uppercase tracking-wider text-emerald-700">Inclusions</h3>
+                <ul className="list-disc pl-5 text-slate-700 space-y-1">
+                  {op.microMeta.inclusions.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            {op.microMeta?.exclusions && op.microMeta.exclusions.length > 0 && (
+              <div className="bg-white rounded-2xl border border-rose-200 p-5 text-xs space-y-2 shadow-2xs">
+                <h3 className="font-extrabold uppercase tracking-wider text-rose-700">Exclusions</h3>
+                <ul className="list-disc pl-5 text-slate-700 space-y-1">
+                  {op.microMeta.exclusions.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            {op.microMeta?.policies && op.microMeta.policies.length > 0 && (
+              <div className="bg-white rounded-2xl border border-amber-200 p-5 text-xs space-y-2 shadow-2xs">
+                <h3 className="font-extrabold uppercase tracking-wider text-amber-800">Fare &amp; Cancellation Policies</h3>
+                <ul className="list-disc pl-5 text-slate-700 space-y-1">
+                  {op.microMeta.policies.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              </div>
+            )}
           </section>
         )}
 
