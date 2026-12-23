@@ -664,6 +664,39 @@ function PublicMicroBookingContent() {
   const insuranceServices = activities.filter((a) => getActCat(a) === "insurance");
   const otherAgencyServices = activities.filter((a) => getActCat(a) === "other");
 
+  const allQuoteItems = [
+    ...transports.map((t) => ({
+      id: t._id,
+      label: t.details?.title || t.title || t.airline || "Transport",
+      amount: Number(t.sellingPrice) || 0,
+    })),
+    ...accommodations.map((a) => ({
+      id: a._id,
+      label: a.name ? `${a.name}${a.area ? `, ${a.area}` : ""}` : "Hotel Stay",
+      amount: Number(a.sellingPrice) || 0,
+    })),
+    ...activities.map((a) => ({
+      id: a._id,
+      label: a.details?.serviceName || a.title || "Service",
+      amount: Number(a.sellingPrice) || 0,
+    })),
+  ];
+  const singleFallbackTotal = allQuoteItems.length === 1 && (allQuoteItems[0]?.amount || 0) <= 0 ? (Number(op.sellingPrice) || 0) : 0;
+  const renderServicePriceBadge = (rawPrice: any) => {
+    const val = Number(rawPrice) > 0 ? Number(rawPrice) : singleFallbackTotal;
+    if (val <= 0) return null;
+    return (
+      <div style={{ textAlign: "right", flexShrink: 0 }}>
+        <div style={{ fontSize: "15px", fontWeight: 800, color: "#004d5e" }}>{formatINR(val)}</div>
+        {pax > 1 && (
+          <div style={{ fontSize: "11px", fontWeight: 600, color: "#4a7a85" }}>
+            {formatINR(Math.round(val / pax))} / person
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const flightGroups = flights.reduce<Record<string, any[]>>((acc, fl) => {
     const grp = fl.optionGroup || "Primary Itinerary";
     if (!acc[grp]) acc[grp] = [];
@@ -784,7 +817,9 @@ function PublicMicroBookingContent() {
                             const airline = d.airline || fl.airline || leg.airline || "Airline";
                             const flightNo = d.flightNumber || fl.flightNumber || leg.flightNumber || "";
                             const pnr = d.pnr || fl.pnr || fl.referenceCode || "";
-                            const schedule = d.schedule || `${leg.departureTime || ""} → ${leg.arrivalTime || ""}`.trim();
+                            const schedule =
+                              d.schedule ||
+                              [d.departure || leg.departureTime, d.arrival || leg.arrivalTime].filter(Boolean).join(" → ");
                             return (
                               <div key={fl._id} style={{ background: "#ffffff", border: "1px solid #e4f2f4", borderRadius: "12px", padding: "14px" }}>
                                 <div className="mb-item-head">
@@ -798,7 +833,10 @@ function PublicMicroBookingContent() {
                                       </p>
                                     </div>
                                   </div>
-                                  {pnr && <span className="mb-ref-chip">PNR: {pnr}</span>}
+                                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                    {pnr && <span className="mb-ref-chip">PNR: {pnr}</span>}
+                                    {renderServicePriceBadge(fl.sellingPrice)}
+                                  </div>
                                 </div>
 
                                 <div className="mb-specs-grid">
@@ -868,8 +906,13 @@ function PublicMicroBookingContent() {
                               {!transferLegs.length ? ` · ${(d.from || d.pickup || leg.from || "—")} → ${(d.to || d.drop || leg.to || "—")}` : ""}
                             </p>
                           </div>
-                          {(d.pnr || tr.referenceCode) && (
-                            <span className="mb-ref-chip">Ref: {d.pnr || tr.referenceCode}</span>
+                          {(d.pnr || tr.referenceCode || Number(tr.sellingPrice) > 0 || singleFallbackTotal > 0) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              {(d.pnr || tr.referenceCode) && (
+                                <span className="mb-ref-chip">Ref: {d.pnr || tr.referenceCode}</span>
+                              )}
+                              {renderServicePriceBadge(tr.sellingPrice)}
+                            </div>
                           )}
                         </div>
 
@@ -940,10 +983,15 @@ function PublicMicroBookingContent() {
                               </span>
                             )}
                           </div>
-                          {acc.confirmationNumber && (
-                            <span className="mb-ref-chip" style={{ color: "#15803d", borderColor: "#bbf7d0", background: "#f0fdf4" }}>
-                              Conf #: {acc.confirmationNumber}
-                            </span>
+                          {(acc.confirmationNumber || Number(acc.sellingPrice) > 0 || singleFallbackTotal > 0) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              {acc.confirmationNumber && (
+                                <span className="mb-ref-chip" style={{ color: "#15803d", borderColor: "#bbf7d0", background: "#f0fdf4" }}>
+                                  Conf #: {acc.confirmationNumber}
+                                </span>
+                              )}
+                              {renderServicePriceBadge(acc.sellingPrice)}
+                            </div>
                           )}
                         </div>
 
@@ -1035,7 +1083,12 @@ function PublicMicroBookingContent() {
                               {d.venue ? `· ${d.venue}` : ""}
                             </p>
                           </div>
-                          {act.referenceCode && <span className="mb-ref-chip">Pass: {act.referenceCode}</span>}
+                          {(act.referenceCode || Number(act.sellingPrice) > 0 || singleFallbackTotal > 0) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              {act.referenceCode && <span className="mb-ref-chip">Pass: {act.referenceCode}</span>}
+                              {renderServicePriceBadge(act.sellingPrice)}
+                            </div>
+                          )}
                         </div>
 
                         {actItems.length > 0 && (
@@ -1102,7 +1155,12 @@ function PublicMicroBookingContent() {
                               {[d.entryType, d.stayValidity, d.processingTime].filter(Boolean).join(" · ")}
                             </p>
                           </div>
-                          {vs.referenceCode && <span className="mb-ref-chip">Ref: {vs.referenceCode}</span>}
+                          {(vs.referenceCode || Number(vs.sellingPrice) > 0 || singleFallbackTotal > 0) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              {vs.referenceCode && <span className="mb-ref-chip">Ref: {vs.referenceCode}</span>}
+                              {renderServicePriceBadge(vs.sellingPrice)}
+                            </div>
+                          )}
                         </div>
 
                         <div className="mb-specs-grid">
@@ -1178,7 +1236,12 @@ function PublicMicroBookingContent() {
                               {[d.coverageAmount ? `Sum Insured: ${d.coverageAmount}` : "", d.region].filter(Boolean).join(" · ")}
                             </p>
                           </div>
-                          {ins.referenceCode && <span className="mb-ref-chip">Policy Ref: {ins.referenceCode}</span>}
+                          {(ins.referenceCode || Number(ins.sellingPrice) > 0 || singleFallbackTotal > 0) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              {ins.referenceCode && <span className="mb-ref-chip">Policy Ref: {ins.referenceCode}</span>}
+                              {renderServicePriceBadge(ins.sellingPrice)}
+                            </div>
+                          )}
                         </div>
 
                         <div className="mb-specs-grid">
@@ -1252,7 +1315,12 @@ function PublicMicroBookingContent() {
                               {[d.serviceCategoryLabel, d.provider, formatShortDate(srv.date)].filter(Boolean).join(" · ")}
                             </p>
                           </div>
-                          {srv.referenceCode && <span className="mb-ref-chip">Ref: {srv.referenceCode}</span>}
+                          {(srv.referenceCode || Number(srv.sellingPrice) > 0 || singleFallbackTotal > 0) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                              {srv.referenceCode && <span className="mb-ref-chip">Ref: {srv.referenceCode}</span>}
+                              {renderServicePriceBadge(srv.sellingPrice)}
+                            </div>
+                          )}
                         </div>
 
                         <div className="mb-specs-grid">
@@ -1350,7 +1418,28 @@ function PublicMicroBookingContent() {
           {/* Right Sticky Payment Sidebar */}
           <div className="mb-col-side">
             <section className="mb-card">
-              <h2 className="mb-section-title">Payment Summary &amp; Checkout</h2>
+              <h2 className="mb-section-title">
+                {isQuote ? "Quotation Price Breakdown" : "Payment Summary & Checkout"}
+              </h2>
+
+              {allQuoteItems.some((item) => item.amount > 0) && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginBottom: "12px", paddingBottom: "12px", borderBottom: "1px dashed #d4ecf0", fontSize: "12.5px" }}>
+                  {allQuoteItems.map((item, idx) => (
+                    <div key={item.id || idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px", color: "#1a3a42" }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {idx + 1}. {item.label}
+                      </span>
+                      <strong style={{ flexShrink: 0, color: "#004d5e" }}>{formatINR(item.amount)}</strong>
+                    </div>
+                  ))}
+                  {pax > 1 && op.sellingPrice > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "#4a7a85", marginTop: "2px" }}>
+                      <span>Per Person ({pax} Guests)</span>
+                      <strong style={{ color: "#007a96" }}>{formatINR(Math.round(op.sellingPrice / pax))} / person</strong>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px", fontSize: "13px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", color: "#4a7a85" }}>
