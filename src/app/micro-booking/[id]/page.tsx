@@ -641,6 +641,12 @@ function PublicMicroBookingContent() {
   const trains = transports.filter((t) => t.type === "train");
   const groundTransports = transports.filter((t) => t.type !== "flight" && t.type !== "train");
 
+  const getActCat = (act: any) => String(act?.serviceCategory || act?.details?.microServiceType || "activity").toLowerCase();
+  const sightseeingActivities = activities.filter((a) => !["visa", "insurance", "other"].includes(getActCat(a)));
+  const visaServices = activities.filter((a) => getActCat(a) === "visa");
+  const insuranceServices = activities.filter((a) => getActCat(a) === "insurance");
+  const otherAgencyServices = activities.filter((a) => getActCat(a) === "other");
+
   const flightGroups = flights.reduce<Record<string, any[]>>((acc, fl) => {
     const grp = fl.optionGroup || "Primary Itinerary";
     if (!acc[grp]) acc[grp] = [];
@@ -978,11 +984,11 @@ function PublicMicroBookingContent() {
             )}
 
             {/* Activities */}
-            {activities.length > 0 && (
+            {sightseeingActivities.length > 0 && (
               <section className="mb-card">
                 <h2 className="mb-section-title">Activities &amp; Sightseeing</h2>
                 <div className="mb-item-stack">
-                  {activities.map((act) => {
+                  {sightseeingActivities.map((act) => {
                     const d = act.details || {};
                     const actItems: any[] = Array.isArray(d.activityItems) ? d.activityItems : [];
                     const incList: string[] = Array.isArray(d.inclusionsList) ? d.inclusionsList : [];
@@ -1029,6 +1035,223 @@ function PublicMicroBookingContent() {
                             {d.images.map((imgUrl: string, iIdx: number) => (
                               <div key={iIdx} className="mb-gal-item">
                                 <img src={imgUrl} alt="Activity photo" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Visa Assistance & Documentation */}
+            {visaServices.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Visa Assistance &amp; Documentation</h2>
+                <div className="mb-item-stack">
+                  {visaServices.map((vs) => {
+                    const d = vs.details || {};
+                    const checklist: string[] = Array.isArray(d.checklist)
+                      ? d.checklist
+                      : vs.description
+                        ? String(vs.description).split(" · ").filter(Boolean)
+                        : [];
+                    return (
+                      <div key={vs._id} className="mb-item-card">
+                        <div className="mb-item-head">
+                          <div>
+                            <p className="mb-item-title">
+                              {d.country ? `${d.country} · ` : ""}{d.visaType || vs.title}
+                            </p>
+                            <p className="mb-item-sub">
+                              {[d.entryType, d.stayValidity, d.processingTime].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                          {vs.referenceCode && <span className="mb-ref-chip">Ref: {vs.referenceCode}</span>}
+                        </div>
+
+                        <div className="mb-specs-grid">
+                          <div>
+                            <span className="mb-spec-label">Filing / Biometrics</span>
+                            <span className="mb-spec-val">
+                              {d.biometricsMode || "Embassy / E-Visa"}{d.vfsCity ? ` (${d.vfsCity})` : ""}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Target Date</span>
+                            <span className="mb-spec-val">{formatShortDate(vs.date)}</span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Stay &amp; Validity</span>
+                            <span className="mb-spec-val">{d.stayValidity || "As per Visa Grant"}</span>
+                          </div>
+                        </div>
+
+                        {checklist.length > 0 && (
+                          <div style={{ marginTop: "10px" }}>
+                            <span className="mb-spec-label" style={{ display: "block", marginBottom: "4px" }}>
+                              Required Document Checklist
+                            </span>
+                            <ul className="mb-ul">
+                              {checklist.map((docItem, ci) => <li key={ci}>{docItem}</li>)}
+                            </ul>
+                          </div>
+                        )}
+
+                        {d.disclaimer && (
+                          <p style={{ marginTop: "10px", fontSize: "12px", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "8px 12px" }}>
+                            {d.disclaimer}
+                          </p>
+                        )}
+
+                        {Array.isArray(d.images) && d.images.length > 0 && (
+                          <div className="mb-gal-grid">
+                            {d.images.map((imgUrl: string, vi: number) => (
+                              <div key={vi} className="mb-gal-item">
+                                <img src={imgUrl} alt="Visa visual" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Travel & Medical Insurance */}
+            {insuranceServices.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Travel &amp; Medical Insurance</h2>
+                <div className="mb-item-stack">
+                  {insuranceServices.map((ins) => {
+                    const d = ins.details || {};
+                    const benefits: string[] = Array.isArray(d.benefits)
+                      ? d.benefits
+                      : ins.description
+                        ? String(ins.description).split(" · ").filter(Boolean)
+                        : [];
+                    return (
+                      <div key={ins._id} className="mb-item-card">
+                        <div className="mb-item-head">
+                          <div>
+                            <p className="mb-item-title">
+                              {d.insurer || "Travel Insurance"}{d.planName ? ` · ${d.planName}` : ""}
+                            </p>
+                            <p className="mb-item-sub">
+                              {[d.coverageAmount ? `Sum Insured: ${d.coverageAmount}` : "", d.region].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                          {ins.referenceCode && <span className="mb-ref-chip">Policy Ref: {ins.referenceCode}</span>}
+                        </div>
+
+                        <div className="mb-specs-grid">
+                          <div>
+                            <span className="mb-spec-label">Coverage Limit</span>
+                            <span className="mb-spec-val">{d.coverageAmount || "As per Policy"}</span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Policy Period</span>
+                            <span className="mb-spec-val">
+                              {formatShortDate(d.startDate || ins.date)} → {formatShortDate(d.endDate || op.travelDates?.end)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Region &amp; Deductible</span>
+                            <span className="mb-spec-val">
+                              {[d.region, d.deductible].filter(Boolean).join(" · ") || "Worldwide"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {benefits.length > 0 && (
+                          <div style={{ marginTop: "10px" }}>
+                            <span className="mb-spec-label" style={{ display: "block", marginBottom: "4px" }}>
+                              Covered Policy Benefits
+                            </span>
+                            <ul className="mb-ul">
+                              {benefits.map((bItem, bi) => <li key={bi}>{bItem}</li>)}
+                            </ul>
+                          </div>
+                        )}
+
+                        {d.disclaimer && (
+                          <p style={{ marginTop: "8px", fontSize: "12px", color: "#4a7a85" }}>{d.disclaimer}</p>
+                        )}
+
+                        {Array.isArray(d.images) && d.images.length > 0 && (
+                          <div className="mb-gal-grid">
+                            {d.images.map((imgUrl: string, ii: number) => (
+                              <div key={ii} className="mb-gal-item">
+                                <img src={imgUrl} alt="Insurance visual" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Other Third-Party Agency Services (Forex / eSIM / Passport / Lounge) */}
+            {otherAgencyServices.length > 0 && (
+              <section className="mb-card">
+                <h2 className="mb-section-title">Travel Concierge &amp; Ancillary Services</h2>
+                <div className="mb-item-stack">
+                  {otherAgencyServices.map((srv) => {
+                    const d = srv.details || {};
+                    const deliverables: string[] = Array.isArray(d.deliverables)
+                      ? d.deliverables
+                      : srv.description
+                        ? String(srv.description).split(" · ").filter(Boolean)
+                        : [];
+                    return (
+                      <div key={srv._id} className="mb-item-card">
+                        <div className="mb-item-head">
+                          <div>
+                            <p className="mb-item-title">{d.serviceName || srv.title}</p>
+                            <p className="mb-item-sub">
+                              {[d.serviceCategoryLabel, d.provider, formatShortDate(srv.date)].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                          {srv.referenceCode && <span className="mb-ref-chip">Ref: {srv.referenceCode}</span>}
+                        </div>
+
+                        <div className="mb-specs-grid">
+                          <div>
+                            <span className="mb-spec-label">Category</span>
+                            <span className="mb-spec-val">{d.serviceCategoryLabel || "Agency Service"}</span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Validity / Quota</span>
+                            <span className="mb-spec-val">{d.validity || "As per Plan"}</span>
+                          </div>
+                          <div>
+                            <span className="mb-spec-label">Fulfilment Mode</span>
+                            <span className="mb-spec-val">{d.fulfilmentMode || "Digital / Coordinator"}</span>
+                          </div>
+                        </div>
+
+                        {deliverables.length > 0 && (
+                          <ul className="mb-ul">
+                            {deliverables.map((dlItem, di) => <li key={di}>{dlItem}</li>)}
+                          </ul>
+                        )}
+
+                        {d.notes && (
+                          <p style={{ marginTop: "8px", fontSize: "12px", color: "#4a7a85" }}>{d.notes}</p>
+                        )}
+
+                        {Array.isArray(d.images) && d.images.length > 0 && (
+                          <div className="mb-gal-grid">
+                            {d.images.map((imgUrl: string, oi: number) => (
+                              <div key={oi} className="mb-gal-item">
+                                <img src={imgUrl} alt="Service visual" />
                               </div>
                             ))}
                           </div>
