@@ -528,6 +528,24 @@ function PublicMicroBookingContent() {
     fetchMicroDetails();
   }, [fetchMicroDetails]);
 
+  // Auto-refresh payment status on tab refocus / UPI app return while checkout is open
+  useEffect(() => {
+    if (!id) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchMicroDetails();
+      }
+    };
+    window.addEventListener("focus", handleVisibility);
+    document.addEventListener("visibilitychange", handleVisibility);
+    const poll = payingId ? setInterval(() => { fetchMicroDetails(); }, 3000) : null;
+    return () => {
+      window.removeEventListener("focus", handleVisibility);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (poll) clearInterval(poll);
+    };
+  }, [id, payingId, fetchMicroDetails]);
+
   async function handlePayInstallment(cp: PublicMicroResponse["customerPayments"][number]) {
     const due = Math.max(0, (cp.amount || 0) - (cp.paidAmount || 0));
     if (due <= 0 || payingId) return;
@@ -898,15 +916,16 @@ function PublicMicroBookingContent() {
                           <div>
                             <span className="mb-spec-label">Check-Out</span>
                             <span className="mb-spec-val">
-                              {d.checkOut || formatShortDate(acc.checkOut)}{d.nights ? ` (${d.nights}N)` : ""}
+                              {d.checkOut || formatShortDate(acc.checkOut)}
+                              {d.nights ? ` (${String(d.nights).replace(/\s*nights?/i, "").trim()}N)` : ""}
                             </span>
                           </div>
                           <div>
                             <span className="mb-spec-label">Room &amp; Meal Plan</span>
                             <span className="mb-spec-val">
                               {roomCats.length > 0
-                                ? roomCats.map((c) => `${c.rooms}x ${c.roomType}`).join(", ")
-                                : (acc.roomCategory || d.roomCategories || "Standard")}{" "}
+                                ? roomCats.map((c) => `${c.rooms || 1}x ${c.roomType || "Room"}`).join(", ")
+                                : (acc.roomCategory || (typeof d.roomCategories === "string" ? d.roomCategories : "") || "Standard")}{" "}
                               · {acc.mealPlan || d.mealPlan || "EP"}
                             </span>
                           </div>

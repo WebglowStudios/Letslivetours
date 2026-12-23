@@ -24,7 +24,7 @@ export default function PayInstallmentPage() {
         if (res.status === "success") {
           setDetails(res.data);
           setCustomAmountToPay(res.data.amountDue > 0 ? res.data.amountDue.toString() : "");
-          if (res.data.status === "paid" || res.data.amountDue <= 0) {
+          if (res.data.status === "paid" || (res.data.amountDue <= 0 && !(res.data.pendingFinanceAmount > 0))) {
             setSuccess(true);
           }
         } else {
@@ -50,7 +50,7 @@ export default function PayInstallmentPage() {
           setPaying(false);
           setDetails((prev: any) => ({ ...prev, amountDue: 0, status: "paid" }));
         }
-      }).catch(() => {});
+      }).catch(() => { });
     };
 
     const handleFocus = () => {
@@ -94,7 +94,7 @@ export default function PayInstallmentPage() {
         setPaying(false);
         return;
       }
-      
+
       const { orderId, amount: amountPaise } = orderRes.data;
 
       await openRazorpayCheckout({
@@ -147,7 +147,8 @@ export default function PayInstallmentPage() {
 
   return (
     <>
-      <style dangerouslySetInnerHTML={{__html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         .installment-page {
           min-height: 100vh;
           background-color: #f0fafa;
@@ -345,6 +346,14 @@ export default function PayInstallmentPage() {
                     This installment has been fully paid. Thank you!
                   </p>
                 </div>
+              ) : details && details.financeStatus === "pending_approval" && details.amountDue <= 0 ? (
+                <div className="installment-status">
+                  <div className="status-icon" style={{ background: "#fef3c7", color: "#d97706" }}>⏳</div>
+                  <h3 className="status-title">Payment Under Verification</h3>
+                  <p className="status-desc">
+                    An offline payment of ₹{(details.pendingFinanceAmount || 0).toLocaleString("en-IN")} has been recorded for this installment and is awaiting finance verification.
+                  </p>
+                </div>
               ) : details ? (
                 <div>
                   <div className="installment-info-group">
@@ -369,23 +378,23 @@ export default function PayInstallmentPage() {
 
                   {details.customerName && (
                     <div className="installment-billed">
-                      Billed to: <span>{details.customerName}</span><br/>
+                      Billed to: <span>{details.customerName}</span><br />
                       {details.customerEmail && <>{details.customerEmail}</>}
                     </div>
                   )}
 
                   <div style={{ marginBottom: "1.5rem" }}>
                     <label className="installment-label" style={{ marginBottom: "0.5rem" }}>Amount you wish to pay now (₹)</label>
-                    <input 
-                      type="number" 
-                      value={customAmountToPay} 
+                    <input
+                      type="number"
+                      value={customAmountToPay}
                       onChange={(e) => setCustomAmountToPay(e.target.value)}
-                      style={{ 
-                        width: "100%", 
-                        padding: "0.875rem", 
-                        borderRadius: "12px", 
-                        border: "1px solid #d1d5db", 
-                        fontSize: "1.125rem", 
+                      style={{
+                        width: "100%",
+                        padding: "0.875rem",
+                        borderRadius: "12px",
+                        border: "1px solid #d1d5db",
+                        fontSize: "1.125rem",
                         fontWeight: "600",
                         color: "#111827",
                         outline: "none"
