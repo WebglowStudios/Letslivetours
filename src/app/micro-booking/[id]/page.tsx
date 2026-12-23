@@ -831,7 +831,16 @@ function PublicMicroBookingContent() {
                           <div>
                             <p className="mb-item-title">{d.title || tr.title}</p>
                             <p className="mb-item-sub">
-                              {formatShortDate(tr.serviceDate || leg.date)}
+                              {(() => {
+                                const startStr = d.startDate || tr.serviceDate || leg.date;
+                                const endStr = d.endDate;
+                                if (endStr && startStr && String(endStr).split("T")[0] > String(startStr).split("T")[0]) {
+                                  const ms = new Date(endStr).getTime() - new Date(startStr).getTime();
+                                  const days = !isNaN(ms) ? Math.round(ms / 86400000) + 1 : 0;
+                                  return `${formatShortDate(startStr)} → ${formatShortDate(endStr)}${days > 1 ? ` (${days} Days)` : ""}`;
+                                }
+                                return formatShortDate(startStr);
+                              })()}
                               {!transferLegs.length ? ` · ${(d.from || d.pickup || leg.from || "—")} → ${(d.to || d.drop || leg.to || "—")}` : ""}
                             </p>
                           </div>
