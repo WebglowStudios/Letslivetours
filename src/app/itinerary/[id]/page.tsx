@@ -14,6 +14,7 @@ import KnowBeforeYouGo from "@/components/package-detail/KnowBeforeYouGo";
 import ThingsToCarry from "@/components/package-detail/ThingsToCarry";
 import EnquiryForm from "@/components/package-detail/EnquiryForm";
 import DepartureGrid from "@/components/package-detail/DepartureGrid";
+import { AirlineLogoBadge } from "@/components/AirlineLogoBadge";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
@@ -458,6 +459,14 @@ export default function CustomItineraryPage() {
                         {/* Top pill bar */}
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            {!isTrain && (
+                              <AirlineLogoBadge
+                                airline={f.airline}
+                                flightNumber={f.flightNumber}
+                                logoUrl={f.logoUrl}
+                                size={30}
+                              />
+                            )}
                             <span className="syne" style={{
                               fontSize: 11, fontWeight: 700,
                               background: isTrain ? "#ffedd5" : "#e0e7ff",

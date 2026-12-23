@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { renderAirlineLogoHtml } from "@/lib/airlineLogos";
 
 interface PackageTabsProps {
   pkg: any;
@@ -512,10 +513,15 @@ function buildFlightContent(flight: any, hideHeader: boolean = false, flightDate
   const isTrain = (flight.type ?? "flight") === "train";
   const icon = isTrain ? "train" : "flight_takeoff";
   const iconColor = isTrain ? "#c2410c" : "#4338ca";
+  const logoHtml = !isTrain
+    ? renderAirlineLogoHtml(flight.airline, flight.flightNumber, flight.logoUrl, 34)
+    : "";
   let html = `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:16px">`;
 
   if (!hideHeader) {
-    html += `<span class="material-symbols-rounded" style="font-size:24px;color:${iconColor}">${icon}</span>`;
+    html += !isTrain
+      ? logoHtml
+      : `<span class="material-symbols-rounded" style="font-size:24px;color:${iconColor}">${icon}</span>`;
     html += `<div style="flex:1">`;
     html += `<p style="font-size:15px;font-weight:700;color:var(--ink)">${flight.airline || (isTrain ? "Train" : "Flight")} <span style="color:var(--ink3);font-weight:500">${flight.flightNumber || ""}</span>${flightDate ? ` <span style="font-size:11.5px;font-weight:700;color:var(--cu-d);background:rgba(245,166,35,.12);padding:2px 8px;border-radius:6px;margin-left:8px">📅 ${flightDate}</span>` : ""}</p>`;
   } else {
