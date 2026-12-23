@@ -13,6 +13,7 @@ interface PublicMicroResponse {
     operationId: string;
     operationCategory?: string;
     microServiceTypes?: string[];
+    priceUnit?: string;
     customer?: { name?: string; email?: string; phone?: string; pax?: number };
     customers?: Array<{ name?: string; email?: string; phone?: string; pax?: number }>;
     destination?: string;
@@ -24,7 +25,23 @@ interface PublicMicroResponse {
     microMeta?: {
       bookingMode?: string;
       title?: string;
-      travellers?: Array<{ id?: string; name?: string; type?: string; age?: number; idNumber?: string }>;
+      isInternational?: boolean;
+      panCard?: string;
+      travellers?: Array<{
+        id?: string;
+        name?: string;
+        type?: string;
+        gender?: string;
+        dob?: string;
+        age?: number;
+        phone?: string;
+        email?: string;
+        panCard?: string;
+        passportNumber?: string;
+        passportExpiry?: string;
+        issuingCountry?: string;
+        idNumber?: string;
+      }>;
       placeOfSupply?: string;
       notes?: string;
       heroImage?: string;
@@ -687,7 +704,12 @@ function PublicMicroBookingContent() {
             <div className="mb-hero-price-label">{op.pendingAmount > 0 ? "Balance Payable" : "Total Value"}</div>
             <div className="mb-hero-price-val">{formatINR(op.pendingAmount > 0 ? op.pendingAmount : op.sellingPrice)}</div>
             <div className="mb-hero-price-meta">
-              Total: {formatINR(op.sellingPrice)} · Paid: {formatINR(op.totalPaid)}
+              Total: {formatINR(op.sellingPrice)}
+              {(op.priceUnit || (op.microMeta as any)?.priceUnit) === "person" && pax > 1
+                ? ` (${formatINR(Math.round(op.sellingPrice / pax))}/person × ${pax})`
+                : ""}
+              {" · Paid: "}
+              {formatINR(op.totalPaid)}
             </div>
           </div>
         </div>
@@ -724,9 +746,11 @@ function PublicMicroBookingContent() {
                     <div key={t.id || idx} className="mb-trav-box">
                       <p className="mb-trav-name">{t.name || `Guest ${idx + 1}`}</p>
                       <p className="mb-trav-meta">
-                        {t.type || "Adult"}
-                        {t.age ? ` · ${t.age} yrs` : ""}
-                        {t.idNumber ? ` · ID: ${t.idNumber}` : ""}
+                        <span style={{ textTransform: "capitalize" }}>{t.type || "Adult"}</span>
+                        {t.gender ? <span style={{ textTransform: "capitalize" }}> · {t.gender}</span> : null}
+                        {t.age !== undefined ? ` · ${t.age} yrs` : ""}
+                        {t.dob ? ` · DOB: ${formatShortDate(t.dob)}` : ""}
+                        {(t.passportNumber || t.idNumber) ? ` · Passport: ${t.passportNumber || t.idNumber}` : ""}
                       </p>
                     </div>
                   ))}
