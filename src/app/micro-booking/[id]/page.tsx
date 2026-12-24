@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { api } from "@/lib/api";
 import { openRazorpayCheckout } from "@/lib/razorpay";
+import { resolveAirlineBrand } from "@/lib/airlineLogos";
 
 interface PublicMicroResponse {
   operation: {
@@ -14,8 +15,8 @@ interface PublicMicroResponse {
     operationCategory?: string;
     microServiceTypes?: string[];
     priceUnit?: string;
-    customer?: { name?: string; email?: string; phone?: string; pax?: number };
-    customers?: Array<{ name?: string; email?: string; phone?: string; pax?: number }>;
+    customer?: { name?: string; email?: string; phone?: string; pax?: number; adults?: number; children?: number; infants?: number };
+    customers?: Array<{ name?: string; email?: string; phone?: string; pax?: number; adults?: number; children?: number; infants?: number }>;
     destination?: string;
     travelDates?: { start?: string; end?: string };
     sellingPrice: number;
@@ -27,6 +28,10 @@ interface PublicMicroResponse {
       title?: string;
       isInternational?: boolean;
       panCard?: string;
+      adultsCount?: number;
+      childrenCount?: number;
+      infantsCount?: number;
+      paxCount?: number;
       travellers?: Array<{
         id?: string;
         name?: string;
@@ -335,6 +340,17 @@ const SCOPED_CSS = `
     font-size: 13px;
     font-weight: 600;
     color: #0a1a1f;
+  }
+  .mb-airline-logo-box {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
   }
   .mb-leg-box {
     background: #ffffff;
@@ -649,9 +665,26 @@ function PublicMicroBookingContent() {
   }
 
   const { operation: op, transports, accommodations, activities, customerPayments } = data;
-  const leadName = op.customers?.[0]?.name || op.customer?.name || "Valued Guest";
-  const pax = op.customers?.[0]?.pax || op.customer?.pax || 1;
+  const custLead = op.customers?.[0] || op.customer || {};
+  const leadName = custLead.name || "Valued Guest";
   const travellers = op.microMeta?.travellers || [];
+  const rosterAdults = travellers.filter((t) => (t.type || "adult") === "adult").length;
+  const rosterChildren = travellers.filter((t) => t.type === "child").length;
+  const rosterInfants = travellers.filter((t) => t.type === "infant").length;
+  const rawAdults = Number(op.microMeta?.adultsCount ?? custLead.adults) || 0;
+  const rawChildren = Number(op.microMeta?.childrenCount ?? custLead.children) || 0;
+  const rawInfants = Number(op.microMeta?.infantsCount ?? custLead.infants) || 0;
+  const childrenCount = Math.max(0, rawChildren, rosterChildren);
+  const infantsCount = Math.max(0, rawInfants, rosterInfants);
+  const adultsBase = Math.max(1, rawAdults, rosterAdults);
+  const pax = Math.max(1, Number(op.microMeta?.paxCount ?? custLead.pax) || 0, adultsBase + childrenCount + infantsCount, travellers.length);
+  const adultsCount = rawAdults > 0 || childrenCount > 0 || infantsCount > 0 ? adultsBase : Math.max(adultsBase, pax - childrenCount - infantsCount);
+  const guestSummaryParts = [
+    adultsCount > 0 ? `${adultsCount} Adult${adultsCount > 1 ? "s" : ""}` : "",
+    childrenCount > 0 ? `${childrenCount} Child${childrenCount > 1 ? "ren" : ""}` : "",
+    infantsCount > 0 ? `${infantsCount} Infant${infantsCount > 1 ? "s" : ""}` : "",
+  ].filter(Boolean);
+  const guestSummary = guestSummaryParts.join(", ") || `${pax} ${pax === 1 ? "Guest" : "Guests"}`;
   const isQuote = op.microMeta?.bookingMode === "quote" || op.status === "planning";
 
   const flights = transports.filter((t) => t.type === "flight");
@@ -728,7 +761,8 @@ function PublicMicroBookingContent() {
             </div>
             <h1 className="mb-hero-title">{op.microMeta?.title || op.destination || op.operationId}</h1>
             <p className="mb-hero-sub">
-              Prepared for <strong>{leadName}</strong> · {pax} {pax === 1 ? "Guest" : "Guests"} · Travel Date:{" "}
+              Prepared for <strong>{leadName}</strong> · <strong>{guestSummary}</strong>
+              {pax > 1 && guestSummary !== `${pax} Guests` ? ` (${pax} Total Guests)` : ""} · Travel Date:{" "}
               <strong>{formatShortDate(op.travelDates?.start)}</strong>
             </p>
           </div>
@@ -771,9 +805,29 @@ function PublicMicroBookingContent() {
             )}
 
             {/* Travellers Roster */}
-            {travellers.length > 0 && (
+            {(travellers.length > 0 || pax > 0) && (
               <section className="mb-card">
-                <h2 className="mb-section-title">Guest &amp; Traveller Details ({travellers.length})</h2>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: travellers.length > 0 ? "14px" : "0" }}>
+                  <h2 className="mb-section-title" style={{ margin: 0 }}>
+                    Guest &amp; Traveller Details ({guestSummary})
+                  </h2>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, padding: "4px 10px", borderRadius: "999px", background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
+                      {adultsCount} Adult{adultsCount > 1 ? "s" : ""}
+                    </span>
+                    {childrenCount > 0 && (
+                      <span style={{ fontSize: "11px", fontWeight: 700, padding: "4px 10px", borderRadius: "999px", background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }}>
+                        {childrenCount} Child{childrenCount > 1 ? "ren" : ""}
+                      </span>
+                    )}
+                    {infantsCount > 0 && (
+                      <span style={{ fontSize: "11px", fontWeight: 700, padding: "4px 10px", borderRadius: "999px", background: "#ecfeff", color: "#0e7490", border: "1px solid #a5f3fc" }}>
+                        {infantsCount} Infant{infantsCount > 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {travellers.length > 0 && (
                 <div className="mb-trav-grid">
                   {travellers.map((t, idx) => (
                     <div key={t.id || idx} className="mb-trav-box">
@@ -788,6 +842,7 @@ function PublicMicroBookingContent() {
                     </div>
                   ))}
                 </div>
+                )}
               </section>
             )}
 
@@ -820,11 +875,43 @@ function PublicMicroBookingContent() {
                             const schedule =
                               d.schedule ||
                               [d.departure || leg.departureTime, d.arrival || leg.arrivalTime].filter(Boolean).join(" → ");
+                            const brand = resolveAirlineBrand(airline, flightNo, fl.logoUrl);
                             return (
                               <div key={fl._id} style={{ background: "#ffffff", border: "1px solid #e4f2f4", borderRadius: "12px", padding: "14px" }}>
                                 <div className="mb-item-head">
                                   <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                                    {fl.logoUrl && <img src={fl.logoUrl} alt={airline} className="mb-airline-logo" />}
+                                    {brand.localImage ? (
+                                      <div
+                                        className="mb-airline-logo-box"
+                                        style={{
+                                          background: brand.fullBleed ? brand.primaryColor : "#ffffff",
+                                          border: brand.fullBleed ? "none" : "1px solid #d4ecf0",
+                                        }}
+                                      >
+                                        <img
+                                          src={brand.localImage}
+                                          alt={brand.name || airline}
+                                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                                        />
+                                      </div>
+                                    ) : (
+                                      <div
+                                        className="mb-airline-logo-box"
+                                        style={{
+                                          background: brand.primaryColor,
+                                          border: `1px solid ${brand.accentColor}`,
+                                          color: "#ffffff",
+                                          fontWeight: 800,
+                                          fontSize: "14px",
+                                          letterSpacing: "-0.02em",
+                                        }}
+                                      >
+                                        <svg viewBox="0 0 36 36" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+                                          <polygon points="22,0 36,0 36,16" fill={brand.accentColor} opacity="0.9" />
+                                        </svg>
+                                        <span style={{ position: "relative", zIndex: 1 }}>{brand.code}</span>
+                                      </div>
+                                    )}
                                     <div>
                                       <p className="mb-item-title">{airline} {flightNo}</p>
                                       <p className="mb-item-sub">
@@ -1434,7 +1521,7 @@ function PublicMicroBookingContent() {
                   ))}
                   {pax > 1 && op.sellingPrice > 0 && (
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "#4a7a85", marginTop: "2px" }}>
-                      <span>Per Person ({pax} Guests)</span>
+                      <span>Per Person ({guestSummary})</span>
                       <strong style={{ color: "#007a96" }}>{formatINR(Math.round(op.sellingPrice / pax))} / person</strong>
                     </div>
                   )}
