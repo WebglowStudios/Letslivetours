@@ -6,6 +6,11 @@ import Link from "next/link";
 
 interface Booking {
   _id: string;
+  bookingId?: string;
+  isMicroBooking?: boolean;
+  microServiceTypes?: string[];
+  publicToken?: string;
+  detailHref?: string;
   destination?: { name?: string } | string;
   package: {
     _id: string;
@@ -48,13 +53,36 @@ export default function MyBookingsPage() {
 
   const getBookingStatus = (b: Booking) => b.status || b.bookingStatus || "pending";
 
+  const getMicroServiceIcon = (types?: string[]) => {
+    const t = (types?.[0] || "").toLowerCase();
+    if (t === "flight") return "flight";
+    if (t === "hotel") return "hotel";
+    if (t === "train") return "train";
+    if (t === "cab") return "directions_car";
+    if (t === "activity") return "confirmation_number";
+    if (t === "visa") return "badge";
+    if (t === "insurance") return "verified_user";
+    return "luggage";
+  };
+
+  const getBookingDetailHref = (b: Booking) => {
+    if (b.detailHref) return b.detailHref;
+    if (b.isMicroBooking) {
+      return `/micro-booking/${b._id}${b.publicToken ? `?token=${b.publicToken}` : ""}`;
+    }
+    return `/dashboard/bookings/${b._id}`;
+  };
+
+  const todayMidnight = new Date();
+  todayMidnight.setHours(0, 0, 0, 0);
+
   const filteredBookings = bookings.filter((b) => {
     const st = getBookingStatus(b);
     if (activeTab === "all") return true;
     if (activeTab === "upcoming") {
       return (
-        new Date(b.travelDate) > new Date() &&
-        (st === "confirmed" || st === "pending" || st === "vendor-confirmed" || st === "staff-confirmed")
+        new Date(b.travelDate) >= todayMidnight &&
+        (st === "confirmed" || st === "pending" || st === "vendor-confirmed" || st === "ready-to-go" || st === "staff-confirmed" || st === "in-progress")
       );
     }
     return st === activeTab;
@@ -76,6 +104,8 @@ export default function MyBookingsPage() {
         return { background: "rgba(0,174,204,.12)", color: "var(--gn2)" };
       case "vendor-confirmed":
         return { background: "rgba(0,174,204,.15)", color: "#007a96" };
+      case "ready-to-go":
+        return { background: "rgba(16,185,129,.15)", color: "#047857" };
       case "in-progress":
         return { background: "rgba(245,166,35,.15)", color: "#d97706" };
       case "completed":
@@ -213,8 +243,8 @@ export default function MyBookingsPage() {
                       justifyContent: "center",
                     }}
                   >
-                    <span className="material-symbols-rounded" style={{ fontSize: 32, color: "var(--ink4)" }}>
-                      image
+                    <span className="material-symbols-rounded" style={{ fontSize: 32, color: booking.isMicroBooking ? "var(--gn2)" : "var(--ink4)" }}>
+                      {booking.isMicroBooking ? getMicroServiceIcon(booking.microServiceTypes) : "image"}
                     </span>
                   </div>
                 )}
@@ -222,9 +252,28 @@ export default function MyBookingsPage() {
 
               {/* Info */}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p className="syne" style={{ fontWeight: 600, fontSize: 15, color: "var(--ink)" }}>
-                  {booking.package?.name || "Package"}
-                </p>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <p className="syne" style={{ fontWeight: 600, fontSize: 15, color: "var(--ink)" }}>
+                    {booking.package?.name || "Package"}
+                  </p>
+                  {booking.isMicroBooking && booking.bookingId && (
+                    <span
+                      className="syne"
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        padding: "2px 8px",
+                        borderRadius: 12,
+                        background: "rgba(0,174,204,.1)",
+                        color: "#007a96",
+                        border: "1px solid rgba(0,174,204,.22)",
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {booking.bookingId}
+                    </span>
+                  )}
+                </div>
                 <p style={{ fontSize: 13, color: "var(--ink3)", marginTop: 4 }}>
                   {(typeof booking.destination === "object" ? booking.destination?.name : null) ||
                     (typeof booking.package?.destination === "object" ? (booking.package?.destination as any)?.name : null) ||
@@ -258,9 +307,11 @@ export default function MyBookingsPage() {
                         >
                           {st === "vendor-confirmed"
                             ? "Vendor Confirmed"
+                            : st === "ready-to-go"
+                            ? "Ready To Go"
                             : st === "staff-confirmed"
                             ? "Confirmed"
-                            : st}
+                            : st.replace(/-/g, " ")}
                         </span>
                         <span style={{ fontSize: 13, color: "var(--ink3)" }}>
                           ₹{booking.totalAmount?.toLocaleString("en-IN")}
@@ -276,7 +327,7 @@ export default function MyBookingsPage() {
 
               {/* Action */}
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                {(booking.isVendorConfirmed || booking.status === "vendor-confirmed") && (
+                {(booking.isVendorConfirmed || booking.status === "vendor-confirmed" || booking.status === "ready-to-go") && (
                   <span
                     title="Vendor Confirmed & Voucher Available"
                     style={{
@@ -296,7 +347,7 @@ export default function MyBookingsPage() {
                   </span>
                 )}
                 <Link
-                  href={`/dashboard/bookings/${booking._id}`}
+                  href={getBookingDetailHref(booking)}
                   className="syne"
                   style={{
                     padding: "10px 20px",

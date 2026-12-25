@@ -835,9 +835,9 @@ function PublicMicroBookingContent() {
                       <p className="mb-trav-meta">
                         <span style={{ textTransform: "capitalize" }}>{t.type || "Adult"}</span>
                         {t.gender ? <span style={{ textTransform: "capitalize" }}> · {t.gender}</span> : null}
-                        {t.age !== undefined ? ` · ${t.age} yrs` : ""}
+                        {t.age !== undefined && t.age !== null && String(t.age).trim() !== "" ? ` · ${t.age} yrs` : ""}
                         {t.dob ? ` · DOB: ${formatShortDate(t.dob)}` : ""}
-                        {(t.passportNumber || t.idNumber) ? ` · Passport: ${t.passportNumber || t.idNumber}` : ""}
+                        {(t.passportNumber || t.idNumber) ? ` · Passport: ${t.passportNumber || t.idNumber}` : " · Carry Govt. ID"}
                       </p>
                     </div>
                   ))}
@@ -866,15 +866,23 @@ function PublicMicroBookingContent() {
                         <div style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "14px", background: "#f8fcfd" }}>
                           {groupItems.map((fl) => {
                             const d = fl.details || {};
-                            const leg = (fl.legs && fl.legs[0]) || {};
-                            const from = d.from || leg.from || "—";
-                            const to = d.to || leg.to || "—";
+                            const flLegs: any[] =
+                              Array.isArray(fl.legs) && fl.legs.length > 1
+                                ? fl.legs
+                                : (Array.isArray(d.legs) && d.legs.length > 1 ? d.legs : []);
+                            const leg = flLegs[0] || (fl.legs && fl.legs[0]) || {};
+                            const lastLeg = flLegs.length > 1 ? flLegs[flLegs.length - 1] : leg;
+                            const from = leg.from || d.from || "—";
+                            const to = flLegs.length > 1 ? (lastLeg.to || d.to || "—") : (d.to || leg.to || "—");
                             const airline = d.airline || fl.airline || leg.airline || "Airline";
-                            const flightNo = d.flightNumber || fl.flightNumber || leg.flightNumber || "";
+                            const flightNo =
+                              flLegs.length > 1
+                                ? flLegs.map((l: any) => l.flightNumber).filter(Boolean).join(" / ") || fl.flightNumber || ""
+                                : (d.flightNumber || fl.flightNumber || leg.flightNumber || "");
                             const pnr = d.pnr || fl.pnr || fl.referenceCode || "";
                             const schedule =
                               d.schedule ||
-                              [d.departure || leg.departureTime, d.arrival || leg.arrivalTime].filter(Boolean).join(" → ");
+                              [d.departure || leg.departureTime, d.arrival || lastLeg.arrivalTime].filter(Boolean).join(" → ");
                             const brand = resolveAirlineBrand(airline, flightNo, fl.logoUrl);
                             return (
                               <div key={fl._id} style={{ background: "#ffffff", border: "1px solid #e4f2f4", borderRadius: "12px", padding: "14px" }}>
@@ -915,7 +923,7 @@ function PublicMicroBookingContent() {
                                     <div>
                                       <p className="mb-item-title">{airline} {flightNo}</p>
                                       <p className="mb-item-sub">
-                                        {formatShortDate(fl.serviceDate || leg.date)} · {d.stops || "Flight"}
+                                        {formatShortDate(fl.serviceDate || leg.date)} · {flLegs.length > 1 ? `${flLegs.length - 1} Stop${flLegs.length - 1 > 1 ? "s" : ""}` : (d.stops || "Flight")}
                                         {d.duration ? ` · ${d.duration}` : ""}
                                       </p>
                                     </div>
@@ -926,27 +934,83 @@ function PublicMicroBookingContent() {
                                   </div>
                                 </div>
 
-                                <div className="mb-specs-grid">
-                                  <div>
-                                    <span className="mb-spec-label">Route</span>
-                                    <span className="mb-spec-val">{from} → {to}</span>
+                                {flLegs.length > 1 ? (
+                                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "10px" }}>
+                                    {flLegs.map((seg: any, sIdx: number) => {
+                                      const segAirline = seg.airline || airline;
+                                      const segNo = seg.flightNumber || (sIdx === 0 ? fl.flightNumber : "");
+                                      const segBrand = resolveAirlineBrand(segAirline, segNo, fl.logoUrl);
+                                      const segDep = seg.departureTime || seg.departure || "";
+                                      const segArr = seg.arrivalTime || seg.arrival || "";
+                                      const segTime = [segDep, segArr].filter(Boolean).join(" → ");
+                                      const layoverTxt = sIdx > 0 ? (seg.layoverNote || seg.notes || `Layover at ${seg.from || "Transit"} · Change of planes`) : "";
+                                      return (
+                                        <div key={sIdx} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                          {sIdx > 0 && (
+                                            <div style={{ fontSize: "12px", fontWeight: 700, color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "8px 12px" }}>
+                                              ⏱ {layoverTxt}
+                                            </div>
+                                          )}
+                                          <div style={{ border: "1px solid #e4f2f4", borderRadius: "10px", padding: "10px 12px", background: "#f8fcfd" }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
+                                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                {segBrand.localImage && (
+                                                  <img src={segBrand.localImage} alt={segAirline} style={{ width: 22, height: 22, borderRadius: 4, objectFit: "cover" }} />
+                                                )}
+                                                <span style={{ fontSize: "12px", fontWeight: 700, color: "#0a1a1f" }}>
+                                                  {segAirline} {segNo}
+                                                </span>
+                                              </div>
+                                              <span style={{ fontSize: "11px", fontWeight: 600, color: "#4a7a85" }}>
+                                                Segment {sIdx + 1}{seg.duration ? ` · ${seg.duration}` : ""}
+                                              </span>
+                                            </div>
+                                            <div className="mb-specs-grid" style={{ marginTop: 0 }}>
+                                              <div>
+                                                <span className="mb-spec-label">Route</span>
+                                                <span className="mb-spec-val">{seg.from || "—"} → {seg.to || "—"}</span>
+                                              </div>
+                                              <div>
+                                                <span className="mb-spec-label">Timing</span>
+                                                <span className="mb-spec-val">{segTime || "As per e-ticket"}</span>
+                                              </div>
+                                              <div>
+                                                <span className="mb-spec-label">Baggage &amp; Fare</span>
+                                                <span className="mb-spec-val">
+                                                  {[d.baggage, d.cabinClass, d.fareRule].filter(Boolean).join(" · ") || "Standard"}
+                                                </span>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
-                                  <div>
-                                    <span className="mb-spec-label">Timing</span>
-                                    <span className="mb-spec-val">{schedule || "As per e-ticket"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="mb-spec-label">Baggage &amp; Fare</span>
-                                    <span className="mb-spec-val">
-                                      {[d.baggage, d.cabinClass, d.fareRule].filter(Boolean).join(" · ") || "Standard"}
-                                    </span>
-                                  </div>
-                                </div>
+                                ) : (
+                                  <>
+                                    <div className="mb-specs-grid">
+                                      <div>
+                                        <span className="mb-spec-label">Route</span>
+                                        <span className="mb-spec-val">{from} → {to}</span>
+                                      </div>
+                                      <div>
+                                        <span className="mb-spec-label">Timing</span>
+                                        <span className="mb-spec-val">{schedule || "As per e-ticket"}</span>
+                                      </div>
+                                      <div>
+                                        <span className="mb-spec-label">Baggage &amp; Fare</span>
+                                        <span className="mb-spec-val">
+                                          {[d.baggage, d.cabinClass, d.fareRule].filter(Boolean).join(" · ") || "Standard"}
+                                        </span>
+                                      </div>
+                                    </div>
 
-                                {d.layover && (
-                                  <p style={{ marginTop: "10px", fontSize: "12px", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "8px 12px" }}>
-                                    Layover: {d.layover}
-                                  </p>
+                                    {d.layover && (
+                                      <p style={{ marginTop: "10px", fontSize: "12px", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "8px 12px" }}>
+                                        Layover: {d.layover}
+                                      </p>
+                                    )}
+                                  </>
                                 )}
 
                                 {Array.isArray(d.points) && d.points.length > 0 && (

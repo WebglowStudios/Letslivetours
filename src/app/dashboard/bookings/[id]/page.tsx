@@ -165,6 +165,8 @@ export default function BookingDetailPage() {
         return { background: "rgba(0,174,204,.12)", color: "var(--gn2)" };
       case "vendor-confirmed":
         return { background: "rgba(0,174,204,.15)", color: "#007a96" };
+      case "ready-to-go":
+        return { background: "rgba(16,185,129,.15)", color: "#047857" };
       case "in-progress":
         return { background: "rgba(245,166,35,.15)", color: "#d97706" };
       case "completed":
@@ -222,7 +224,10 @@ export default function BookingDetailPage() {
     booking.voucherAvailable ||
     booking.status === "vendor-confirmed" ||
     booking.bookingStatus === "vendor-confirmed" ||
-    booking.operationStatus === "vendor-confirmed"
+    booking.operationStatus === "vendor-confirmed" ||
+    booking.status === "ready-to-go" ||
+    booking.bookingStatus === "ready-to-go" ||
+    booking.operationStatus === "ready-to-go"
   );
   const canCancel = (booking.status === "pending" || booking.status === "confirmed") && !isVendorConfirmed;
   const displayId = booking.bookingId || `LLT-${booking._id.slice(0, 4).toUpperCase()}-${booking._id.slice(-5).toUpperCase()}`;
@@ -388,9 +393,11 @@ export default function BookingDetailPage() {
                 ? "Cancellation Processing"
                 : booking.status === "vendor-confirmed"
                 ? "Vendor Confirmed"
+                : booking.status === "ready-to-go"
+                ? "Ready To Go"
                 : booking.status === "staff-confirmed"
                 ? "Confirmed"
-                : booking.status}
+                : booking.status.replace(/-/g, " ")}
             </span>
           </div>
         </div>

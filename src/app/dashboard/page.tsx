@@ -7,6 +7,10 @@ import Link from "next/link";
 
 interface Booking {
   _id: string;
+  bookingId?: string;
+  isMicroBooking?: boolean;
+  publicToken?: string;
+  detailHref?: string;
   destination?: { name?: string } | string;
   package: { 
     name: string; 
@@ -41,12 +45,13 @@ export default function DashboardOverview() {
         const bookings = bookingsRes?.data?.bookings || bookingsRes?.data || [];
         const wishlist = wishlistRes?.data?.wishlist || wishlistRes?.data || [];
 
-        const now = new Date();
+        const todayMidnight = new Date();
+        todayMidnight.setHours(0, 0, 0, 0);
         const upcoming = Array.isArray(bookings)
           ? bookings.filter(
               (b: Booking) =>
-                new Date(b.travelDate) > now &&
-                (b.status === "confirmed" || b.status === "pending")
+                new Date(b.travelDate) >= todayMidnight &&
+                (b.status === "confirmed" || b.status === "staff-confirmed" || b.status === "vendor-confirmed" || b.status === "ready-to-go" || b.status === "in-progress" || b.status === "pending")
             )
           : [];
 
@@ -175,7 +180,12 @@ export default function DashboardOverview() {
             {recentBookings.map((booking) => (
               <Link
                 key={booking._id}
-                href={`/dashboard/bookings/${booking._id}`}
+                href={
+                  booking.detailHref ||
+                  (booking.isMicroBooking
+                    ? `/micro-booking/${booking._id}${booking.publicToken ? `?token=${booking.publicToken}` : ""}`
+                    : `/dashboard/bookings/${booking._id}`)
+                }
                 style={{
                   background: "#fff",
                   border: "1px solid var(--line)",
